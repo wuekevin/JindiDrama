@@ -1,0 +1,4 @@
+# Keep Vite source and copied public text stable across Git checkout settings.
+/frontend/** text=auto eol=lf
+/docs/PRIVACY.md text eol=lf
+/internal/provider/mock/*.json text eol=lf

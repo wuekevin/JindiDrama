@@ -1297,3 +1297,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 已按 GitHub 产物 ID 下载两份原始 ZIP。外层 SHA-256 匹配 GitHub 元数据，内层 Windows 7 项、macOS 6 项通过项目工具和 `shasum` 复算。Windows x64 安装器 22.58 MiB，便携程序 32.44 MiB，macOS 通用 ZIP 40.97 MiB。安装器解包主程序与便携版一致。macOS 包含 arm64 与 x86_64 两切片，均以 macOS 13.0 为最低系统。 证据保存在主工作区 `build/bin/qa-github-smoke-67/`
 - 三个架构各验证 69 个内嵌前端文件。Windows runner 的 CRLF 检出与 macOS 的 LF 检出分别构建并逐项核对。Go 烟测二进制扫描和 npm 依赖审计未报告已知漏洞。GitHub 默认分支当前有 35 条开放的 Dependabot 告警，候选源码依赖版本均在这批告警版本范围之外。 完整对照保存在主工作区 `build/bin/qa-github-smoke-67/`
 - 本次为测试包验收，候选之后的最小窗口及 macOS 初始工作区更新已单独本机验证。正式 Windows 签名、macOS 签名与公证、签名版在线升级、授权公网 CMS 和红果官方接口联调待完成。 [BMad](../_bmad-output/plan-e13-windows-rollback-stage.md)
+
+## E13 Windows 与 macOS 前端构建输入行尾（2026-11-28）
+
+- 复现 .67.2 托管包曾出现的换行差异。用同一份 Git 索引、Node 及锁定依赖分别模拟 CRLF 和 LF 检出，原版构建的前端目录 SHA-256 不同。增加 Git 属性后，两种方式检出的 69 个生产文件路径与内容逐一相同，目录摘要与 .68 的 LF 构建一致。
+- 属性覆盖前端文件、内嵌的隐私说明和演示目录 JSON。四份检出中的 13 个受版本控制的媒体文件均与原始 Git 文件逐字节一致。Node 发行工具 18 项通过。当前验证在同一台机器隔离行尾变量。下一次跨平台托管构建可复验实际 runner。 [Git 属性文档](https://git-scm.com/docs/gitattributes#_checking_out_and_checking_in) · [BMad](../_bmad-output/plan-e13-frontend-checkout-line-endings.md)
