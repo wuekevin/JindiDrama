@@ -339,14 +339,15 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion s
 		query.Set("wd", keyword)
 	}
 	configured := p.endpoint.Query()
-	if fixedCatalogFiltersConflict(configured, completion, year) {
+	queryYear, outside := catalogYearQuery(configured, year, time.Now())
+	if outside || fixedCatalogCompletionConflict(configured, completion) {
 		return CatalogPage{Entries: []provider.Drama{}, Page: page}, nil
 	}
 	if completion != "" && !configured.Has("isend") {
 		query.Set("isend", completion)
 	}
-	if year != 0 && !configured.Has("year") {
-		query.Set("year", strconv.Itoa(year))
+	if queryYear != "" {
+		query.Set("year", queryYear)
 	}
 	if genre != "" {
 		if err := p.requireCatalogGenre(ctx, genre); err != nil {
@@ -413,18 +414,47 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion s
 	}, nil
 }
 
-func fixedCatalogFiltersConflict(configured url.Values, completion string, year int) bool {
-	if completion != "" {
-		fixed := singleFixedCatalogValue(configured, "isend")
-		if (fixed == "0" || fixed == "1") && fixed != completion {
-			return true
-		}
+func fixedCatalogCompletionConflict(configured url.Values, completion string) bool {
+	if completion == "" {
+		return false
 	}
-	if year != 0 {
-		fixed := parseCatalogYear(singleFixedCatalogValue(configured, "year"))
-		return fixed != 0 && fixed != year
+	fixed := singleFixedCatalogValue(configured, "isend")
+	return (fixed == "0" || fixed == "1") && fixed != completion
+}
+
+// catalogYearQuery returns the year to send, or an empty value to keep the
+// configured query. An impossible intersection needs no upstream request.
+func catalogYearQuery(configured url.Values, year int, now time.Time) (value string, outside bool) {
+	if year == 0 {
+		return "", false
 	}
-	return false
+	if !configured.Has("year") {
+		return strconv.Itoa(year), false
+	}
+	fixed := singleFixedCatalogValue(configured, "year")
+	if configuredYear := parseCatalogYear(fixed); configuredYear != 0 {
+		return "", configuredYear != year
+	}
+	// Range bounds are parsed as four digits even when V10 will clamp them
+	// upward to 1900. Search input and catalog records still need valid years.
+	first, last, found := strings.Cut(fixed, "-")
+	if !found || len(first) != 4 || len(last) != 4 || !decimalDigits(first, 4) || !decimalDigits(last, 4) {
+		return "", false
+	}
+	start, _ := strconv.Atoi(first)
+	end, _ := strconv.Atoi(last)
+	// V10 caps ranges at the server's current calendar year plus three. Across
+	// New Year the server timezone can put the cap on either side of the year.
+	utc := now.UTC()
+	earliestCap := utc.Add(-12*time.Hour).Year() + 3
+	latestCap := utc.Add(14*time.Hour).Year() + 3
+	if year < max(1900, min(start, end)) || year > min(max(start, end), latestCap) {
+		return "", true
+	}
+	if year <= earliestCap {
+		return strconv.Itoa(year), false
+	}
+	return "", false
 }
 
 func singleFixedCatalogValue(configured url.Values, key string) string {

@@ -291,7 +291,8 @@ func TestCatalogYearPageUsesAndChecksCombinedFilters(t *testing.T) {
 		{"year mismatch", "", "", "2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
 		{"missing year", "", "", "2024", "", `{"vod_id":42,"vod_name":"海岛"}`, 2024, errYearMismatch},
 		{"fixed year preserved", "&year=2024", "", "2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2024}`, 2024, nil},
-		{"range preserved and checked", "&year=2020-2024", "", "2020-2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
+		{"unrecognized range preserved and checked", "&year=2020..2024", "", "2020..2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
+		{"ambiguous range keys remain intact", "&year=2020-2024&year%5B%5D=2023", "", "2020-2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
 		{"repeated year preserved and checked", "&year=2023&year=2024", "", "2023", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
 		{"PHP array year response is checked", "&year=2023&year%5B%5D=2024", "", "2023", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
 		{"NUL PHP key is preserved", "&year=2023&year%00extra=2024", "", "2023", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2024}`, 2024, nil},
@@ -372,6 +373,71 @@ func TestConflictingFixedCatalogFiltersReturnEmptyWithoutRequest(t *testing.T) {
 			}
 			if calls.Load() != 0 || err != nil || page.Page != 2 || page.HasMore || page.Entries == nil || len(page.Entries) != 0 {
 				t.Fatalf("expected empty second page without a request, got page %+v, %d requests, error %v", page, calls.Load(), err)
+			}
+		})
+	}
+}
+
+func TestCatalogYearRangeNarrowsAndRestoresTheUpstreamFilter(t *testing.T) {
+	for _, fixed := range []string{"2020-2024", "2024-2020", "0999-2024", "2024-0000"} {
+		t.Run(fixed, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				count := calls.Add(1)
+				q := r.URL.Query()
+				want, rows := "2024", `{"vod_id":42,"vod_name":"海岛","vod_year":2024,"vod_isend":1}`
+				if count == 2 {
+					want = fixed
+					rows += `,{"vod_id":43,"vod_name":"海岛前篇","vod_year":2023,"vod_isend":1}`
+				}
+				if !slices.Equal(q["year"], []string{want}) || q.Get("pg") != "2" ||
+					q.Get("wd") != "海岛" || q.Get("isend") != "1" || q.Get("token") != "fixture" {
+					t.Errorf("request %d changed scope or dropped parameters: %v", count, q)
+				}
+				_, _ = fmt.Fprintf(w, `{"code":1,"page":2,"pagecount":3,"list":[%s]}`, rows)
+			}))
+			t.Cleanup(server.Close)
+			p := fixtureProvider(t, server.URL+"?token=fixture&year="+fixed, server.Client())
+			page, err := p.CatalogYearPage(t.Context(), "海岛", 2, 2024, "finished")
+			if err != nil || page.Page != 2 || !page.HasMore || len(page.Entries) != 1 {
+				t.Fatalf("filtered page=%+v, error=%v", page, err)
+			}
+			page, err = p.CatalogYearPage(t.Context(), "海岛", 2, 2025, "finished")
+			if err != nil || page.Page != 2 || page.HasMore || page.Entries == nil || len(page.Entries) != 0 || calls.Load() != 1 {
+				t.Fatalf("outside page=%+v, error=%v, requests=%d", page, err, calls.Load())
+			}
+			page, err = p.CatalogCompletionPage(t.Context(), "海岛", 2, "finished")
+			if err != nil || page.Page != 2 || !page.HasMore || len(page.Entries) != 2 || calls.Load() != 2 {
+				t.Fatalf("cleared page=%+v, error=%v, requests=%d", page, err, calls.Load())
+			}
+		})
+	}
+}
+
+func TestCatalogYearQueryHonorsTheV10CalendarBoundaries(t *testing.T) {
+	november := time.Date(2026, time.November, 29, 12, 0, 0, 0, time.UTC)
+	newYear := time.Date(2026, time.December, 31, 18, 0, 0, 0, time.UTC)
+	january := time.Date(2027, time.January, 2, 0, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name    string
+		year    int
+		now     time.Time
+		want    string
+		outside bool
+	}{
+		{"below V10 floor", 1899, november, "", true},
+		{"V10 floor", 1900, november, "1900", false},
+		{"ordinary cap", 2029, november, "2029", false},
+		{"above ordinary cap", 2030, november, "", true},
+		{"guaranteed within cap across zones", 2029, newYear, "2029", false},
+		{"year can differ across zones", 2030, newYear, "", false},
+		{"outside all time zones", 2031, newYear, "", true},
+		{"inside cap after rollover", 2030, january, "2030", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			configured := url.Values{"year": {"1800-2035"}}
+			if got, outside := catalogYearQuery(configured, tt.year, tt.now); got != tt.want || outside != tt.outside {
+				t.Fatalf("query=%q outside=%v, want %q outside=%v", got, outside, tt.want, tt.outside)
 			}
 		})
 	}

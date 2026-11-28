@@ -1840,3 +1840,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Go 全量、vet、竞态和模块校验通过。26 项 Node 发行测试、32 项 macOS Python 测试和 actionlint 通过。Go 首轮与 Wails 打包并行，遇到临时 Windows 资源文件被清理。打包后单独执行普通测试和 vet。首次全量竞态构建因本机空间不足中止，清理重复验收产物并先单独跑 App 竞态测试，随后全量通过。Go 开发及生产源码、三架构二进制以及 npm 完整及生产依赖审计未报告已知漏洞。
 - .83 仍待 Windows 与 Intel Mac 原生验收、GitHub 打包及 CI、正式签名公证与签名更新、授权公网片源联调。查询时签名环境与 Release 数量均为 0。最近通过 GitHub 三架构验收的批次为 [.67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113)。
 - 主工作区 `build/bin/qa-release-source-83/` 保存两平台 SHA-256 清单、前端复用核对和原生证据。[BMad 记录](../_bmad-output/plan-e13-local-candidate83-packages.md)
+
+## E12 苹果 CMS 固定年份区间筛选（2026-11-29）
+
+- 运营方的单个 `YYYY-YYYY` 年份区间支持进一步筛选单年。支持正向、反向及带前导零的区间端点。区间内查询仅发送选中的单年，保留关键词、完结、页码及其他运营参数。清除筛选恢复原区间。区间外返回当前页空结果，无下一页且不访问片源。[苹果 CMS V10 年份处理](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L69-L90)
+- 遵守 V10 年份区间的 1900 年下限及服务端当年加三年上限。跨年时区使上限无法唯一确定时，保留原区间并校验响应，避免扩大服务端范围。重复、不明确和 PHP 同名查询按原配置发送。上游返回错误年份或完结状态仍会报错。
+- Go 复现了旧版区间内未收窄和区间外仍发请求。回归覆盖正反向区间、分页、日历边界、组合条件和响应校验。Go 全量、vet、App 与 Provider 竞态、Windows x64 交叉编译通过。
+- Apple Silicon Wails 使用本机 HTTPS 夹具，实际验证区间内查询和联想、区间外搜索和联想均为空且无请求、清除后恢复双年份结果。69 个内嵌前端文件与 .83 相同，SQLite 完整性为 `ok`。这项改动晚于 .83 打包，跨平台成品和授权公网片源联调待验收。
+- 主工作区 `build/bin/qa-cms-year-range/` 保存复现、Go 回归、原生空态与 HTTPS 请求。[BMad 记录](../_bmad-output/plan-e12-cms-year-range.md)
