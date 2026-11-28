@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.78`，打包源提交为 `60f870ea57748740b18575c97348ccf520b51f0b`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.79`，打包源提交为 `f900fe73d7798d4fd2e0523b8a59c6a0574d215f`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .79 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 439 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-79/packages/` |
 | .78 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-78/packages/` |
 | .77 本地打包 | Windows 与 macOS 共 13 项 SHA-256，Apple Silicon 启动、回滚、旧资料续看及会话恢复通过 | 主工作区 `build/bin/smoke-20261129.77/` |
 | .76 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 实际启动、回滚、旧资料续看及屏蔽词键盘聚焦通过 | 主工作区 `build/bin/smoke-20261128.76/` |
@@ -1676,3 +1677,12 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 执行提取自工作流的 Bash 片段，验证正式模式接受干净源码、拒绝人为改动。正式和 smoke 均在写入前拒绝不完整版本，均将 `v2.3.4-rc.2` 写为系统版本 `2.3.4`。26 项 Node 发行测试、Go 版本工具、actionlint 以及发行源码历史专项通过。在空环境下运行签名预检，两平台均只报告缺失的变量名。实际 GitHub 正式构建、签名和公证仍待验收。
 
 证据保存在主工作区 `build/bin/qa-release-version-stamp-order/`。[BMad 记录](../_bmad-output/plan-e13-release-version-stamp-order.md)
+
+## E13 .79 全量浏览器与本地打包验收（2026-11-29）
+
+- 从发行源码 `f900fe73d7798d4fd2e0523b8a59c6a0574d215f` 构建 `v0.1.0-smoke.20261129.79`，纳入 .78 后的数字分集名兼容、详情完结状态和正式打包版本写入顺序。本地测试引用为 `codex/smoke-20261129-79`。
+- Chromium、WebKit 各执行同一批 439 项 Playwright 测试，均通过，无跳过或重试。两个隔离工作树的前端摘要相同，测试前后均为 `3ed439dd4f9a34265725ca22ee29fc47db270df778eb866cd52809c5222a4090`，恢复生成的测试截图后两个工作树均干净。首轮 WebKit 因磁盘空间不足中断，释放可重建的 Go 构建缓存后从头重跑。Go 全量、vet、模块校验、类型检查及 166 项 Vitest 通过。
+- Windows x64 安装包 22.59 MiB，便携包 32.48 MiB，macOS Universal ZIP 40.98 MiB。Windows 安装器内的主程序与便携版逐字节一致，WebView2 引导程序与锁定模块一致。macOS 两个架构最低均为 13.0。三套主程序内嵌的 69 个文件均匹配实际测试的生产前端。Windows 七项及 macOS 六项分别通过项目工具与独立 SHA-256 复验。npm 依赖审计以及 Go 源码、三套二进制扫描均未报告已知漏洞。
+- macOS ZIP 使用专用 QA 应用标识及临时签名，Windows 包为未签名测试成品。Apple Silicon 解包实测启动、正常退出、活动 WAL 回滚和 SQLite 完整性。从隔离的 .67.2 SQLite 副本继续播放第 80 集，核对 12 秒断点及最小窗口，原资料摘要保持一致。Windows、Intel Mac 当前批次的 GitHub 原生验收、正式签名与公证、签名交付包与标签草稿、公开附件复验、从旧版经 GitHub 在线升级，以及授权公网源联调仍待完成。[正式交付步骤](../README.md#生成并核对交付包)
+
+证据保存在主工作区 `build/bin/qa-release-webkit-full/` 和 `build/bin/qa-release-source-79/`。[BMad 记录](../_bmad-output/plan-e13-full-webkit-release.md)
