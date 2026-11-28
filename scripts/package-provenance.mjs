@@ -24,3 +24,26 @@ export function hostedPackageHeader(env) {
     '- 构建来源 ' + githubBuildSource(env),
   ]
 }
+
+const frontendDigestPrefix = '- 前端构建 SHA-256 '
+const sha256Pattern = /^[0-9a-f]{64}$/
+
+export function releaseFrontendDigestLine(digest) {
+  if (typeof digest !== 'string' || !sha256Pattern.test(digest)) {
+    throw new Error('Expected a valid tested frontend SHA-256 for release notes')
+  }
+  return frontendDigestPrefix + '`' + digest + '`'
+}
+
+export function readReleaseFrontendDigest(notes) {
+  const lines = notes.split(/\r?\n/)
+  const evidence = lines.filter((line) => /^\s*(?:[-+*]|\d+[.)])\s+前端构建\s+SHA-256(?:\s|$)/.test(line))
+  const canonicalLine = lines[4]
+  const digest = canonicalLine?.startsWith(frontendDigestPrefix)
+    ? /^`([0-9a-f]{64})`$/.exec(canonicalLine.slice(frontendDigestPrefix.length))?.[1]
+    : undefined
+  if (evidence.length !== 1 || !digest) {
+    throw new Error('Release notes are missing a valid tested frontend SHA-256')
+  }
+  return digest
+}

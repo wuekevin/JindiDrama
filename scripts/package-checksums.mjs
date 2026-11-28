@@ -4,7 +4,7 @@ import { createReadStream, realpathSync } from 'node:fs'
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { hostedPackageHeader, packageVersionPattern } from './package-provenance.mjs'
+import { hostedPackageHeader, packageVersionPattern, readReleaseFrontendDigest } from './package-provenance.mjs'
 
 const manifest = 'SHA256SUMS.txt'
 const sidecars = ['RELEASE-NOTES.md', 'RELEASE-ROLLBACK.md', 'PRIVACY.md', 'FRONTEND-LICENSES.md', 'GO-LICENSES.md']
@@ -107,6 +107,7 @@ async function verifyHostedPackageFiles(directory, platform, env) {
   if (header.some((line, index) => lines[index] !== line)) {
     throw new Error(`${platform} release notes do not match the expected mode, version, commit, run, and attempt`)
   }
+  if (env.PACKAGE_MODE === 'release') readReleaseFrontendDigest(notes)
   return verified
 }
 
@@ -142,6 +143,7 @@ async function verifyReleaseTag(tag, directory) {
   if (header.some((line, index) => lines[index] !== line)) {
     throw new Error('Release handoff version or build commit does not match the local release tag')
   }
+  readReleaseFrontendDigest(notes)
   console.log('Release tag ' + tag + ' matches build commit ' + revision)
   return { checksums, manifestFile, repository, revision, notes, run, attempt }
 }
@@ -196,8 +198,10 @@ async function verifyReleaseJobs(jobsFile, { repository, revision, run, attempt 
       'verify native Go release regressions',
       'build (windows, NSIS installer)',
       'confirm dependency files stayed unchanged',
+      'verify built frontend digest',
       'sign application and installer (windows release)',
       'verify installer and WebView2 startup (windows)',
+      'generate release notes',
       'generate SHA-256 checksums',
     ]],
     ['package-release (macos-latest)', [
@@ -206,10 +210,12 @@ async function verifyReleaseJobs(jobsFile, { repository, revision, run, attempt 
       'verify native Go release regressions',
       'build and verify deployment target (macos)',
       'confirm dependency files stayed unchanged',
+      'verify built frontend digest',
       'sign application (macos release)',
       'notarize application (macos release)',
       'zip (macos)',
       'verify archived desktop startup (macos)',
+      'generate release notes',
       'generate SHA-256 checksums',
     ]],
     ['verify-windows-download', ['verify downloaded Windows packages']],

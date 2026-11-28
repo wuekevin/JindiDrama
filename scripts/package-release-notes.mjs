@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFile, lstat, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { hostedPackageHeader } from './package-provenance.mjs'
+import { hostedPackageHeader, releaseFrontendDigestLine } from './package-provenance.mjs'
 import { mediaNotes } from './package-media-notes.mjs'
 
 const [directory, platform = process.platform] = process.argv.slice(2)
@@ -25,6 +25,7 @@ if (inActions === 'true') {
   header = hostedPackageHeader(process.env)
 }
 
+const frontendEvidence = mode === 'release' ? [releaseFrontendDigestLine(process.env.JD_TESTED_FRONTEND_SHA)] : []
 const onMac = platform === 'darwin'
 const files = onMac
   ? [['JindiDrama-macos-universal.zip', '包含 Apple Silicon 和 Intel 版本的 macOS 应用']]
@@ -100,6 +101,7 @@ const isolatedMacTest = onMac && mode === 'smoke'
   : []
 const lines = [
   ...header,
+  ...frontendEvidence,
   '- 系统要求 ' + system,
   '',
   '## 安装文件',

@@ -18,6 +18,8 @@ const env = {
   ...process.env, PACKAGE_VERSION: version, PACKAGE_MODE: 'release',
   GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_RUN_ID: runID, GITHUB_RUN_ATTEMPT: attempt,
 }
+const frontendDigest = 'c'.repeat(64)
+const frontendEvidence = '- 前端构建 SHA-256 `' + frontendDigest + '`'
 const releaseNotes = [
   '# 金帝短剧 ' + version,
   '',
@@ -25,6 +27,7 @@ const releaseNotes = [
   '- 构建来源 [提交 `' + revision + '`](https://github.com/' + repository + '/commit/' + revision +
     ') · [打包运行 ' + runID + '，第 ' + attempt + ' 次](https://github.com/' + repository +
     '/actions/runs/' + runID + '/attempts/' + attempt + ')',
+  frontendEvidence,
   '',
 ].join('\n')
 
@@ -179,8 +182,10 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
       'verify native Go release regressions',
       'build (windows, NSIS installer)',
       'confirm dependency files stayed unchanged',
+      'verify built frontend digest',
       'sign application and installer (windows release)',
       'verify installer and WebView2 startup (windows)',
+      'generate release notes',
       'generate SHA-256 checksums',
     ]],
     ['package-release (macos-latest)', [
@@ -189,10 +194,12 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
       'verify native Go release regressions',
       'build and verify deployment target (macos)',
       'confirm dependency files stayed unchanged',
+      'verify built frontend digest',
       'sign application (macos release)',
       'notarize application (macos release)',
       'zip (macos)',
       'verify archived desktop startup (macos)',
+      'generate release notes',
       'generate SHA-256 checksums',
     ]],
     ['verify-windows-download', ['verify downloaded Windows packages']],
@@ -223,7 +230,7 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   const validDraft = await checkDraft(draft)
   assert.equal(validDraft.status, 0, validDraft.stderr)
   assert.match(validDraft.stdout, /matches all 11 handoff files/)
-  assert.match(validDraft.stdout, /build 12345 attempt 2 matches all 5 successful release jobs and 21 required steps/)
+  assert.match(validDraft.stdout, /build 12345 attempt 2 matches all 5 successful release jobs and 25 required steps/)
   assert.match(validDraft.stdout, /artifact 321 matches the original ZIP and all 11 handoff files/)
   const missingOrigin = await checkDraft(draft, { tagResponses: { [refURL]: { status: 404 } } })
   assert.equal(missingOrigin.status, 1, 'The local mirror must not stand in for GitHub')
@@ -307,7 +314,7 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   assert.match(validDraft.stdout, new RegExp('GitHub release tag .* matches build commit ' + sha))
   for (const jobIndex of [0, 1]) {
     const original = jobs[jobIndex]
-    for (const gate of ['verify frontend release regressions', 'verify native Go release regressions']) {
+    for (const gate of ['verify frontend release regressions', 'verify native Go release regressions', 'verify built frontend digest', 'generate release notes']) {
       const omitted = original.steps.filter((step) => step.name !== gate)
       const failed = original.steps.map((step) => step.name === gate ? { ...step, conclusion: 'failure' } : step)
       const skipped = original.steps.map((step) => step.name === gate ? { ...step, conclusion: 'skipped' } : step)
@@ -326,6 +333,12 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
       assert.equal(rejected.status, 1, rejected.stdout)
       assert.match(rejected.stderr, /steps must have succeeded in order/)
     }
+    const nativeBuild = original.steps.find((step) => step.name.startsWith('build '))
+    const early = original.steps.map((step) => step.name === 'verify built frontend digest'
+      ? { ...step, number: nativeBuild.number - 1 } : step)
+    const releaseJobs = jobs.map((job, index) => index === jobIndex ? { ...job, steps: early } : job)
+    assert.match((await checkDraft(draft, { releaseJobs })).stderr,
+      /steps must have succeeded in order: verify built frontend digest/)
   }
   const normalizedDraft = await checkDraft({ ...draft, body: body.trimEnd().replace(/\n/g, '\r\n') })
   assert.equal(normalizedDraft.status, 0, normalizedDraft.stderr)
@@ -459,6 +472,7 @@ test('assembles both verified platforms and emits one complete release manifest'
   assert.equal(await readFile(join(output, 'GO-LICENSES-macos.md'), 'utf8'), 'go licenses macos')
   const notes = await readFile(join(output, 'RELEASE-NOTES.md'), 'utf8')
   assert.match(notes, /打包运行 12345/)
+  assert.equal(notes.split('\n')[4], frontendEvidence)
   assert.match(notes, /终端进入该目录后可运行.*校验原始 ZIP 后再解压/)
   assert.match(notes, /设置 → 播放 → 苹果 CMS 片源/)
   assert.match(notes, /测试连接.*保存片源.*重新打开/)
@@ -498,6 +512,24 @@ test('rejects altered source binaries and incompatible shared disclosures', asyn
   await assert.rejects(stat(output), { code: 'ENOENT' })
 })
 
+test('rejects missing, invalid, or mismatched verified frontend digests', async (t) => {
+  const { mac, output, args } = await fixture(t)
+  for (const [line, error] of [
+    ['- 前端构建 SHA-256 `' + 'f'.repeat(64) + '`', /different tested frontend SHA-256/],
+    ['', /missing a valid tested frontend SHA-256/],
+    ['- 前端构建 SHA-256 `invalid`', /missing a valid tested frontend SHA-256/],
+    [frontendEvidence + '\n' + frontendEvidence, /missing a valid tested frontend SHA-256/],
+    [frontendEvidence + '\n-  前端构建 SHA-256 `' + 'f'.repeat(64) + '`', /missing a valid tested frontend SHA-256/],
+  ]) {
+    await writeFile(join(mac, 'RELEASE-NOTES.md'), releaseNotes.replace(frontendEvidence, line))
+    generate(mac)
+    const result = run(assemble, args, { env })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, error)
+    await assert.rejects(stat(output), { code: 'ENOENT' })
+  }
+})
+
 test('requires release mode and preserves an existing handoff directory', async (t) => {
   const { output, args } = await fixture(t)
   const smoke = run(assemble, args, { env: { ...env, PACKAGE_MODE: 'smoke' } })
@@ -518,7 +550,7 @@ test('hosted verification matches the current smoke or release attempt on both p
     const release = run(checksums, args, { env })
     assert.equal(release.status, 0, release.stderr)
 
-    await writeFile(join(directory, 'RELEASE-NOTES.md'), releaseNotes.replace('正式候选', '测试包'))
+    await writeFile(join(directory, 'RELEASE-NOTES.md'), releaseNotes.replace('正式候选', '测试包').replace(frontendEvidence + '\n', ''))
     generate(directory)
     const smokeEnv = { ...env, PACKAGE_MODE: 'smoke' }
     const smoke = run(checksums, args, { env: smokeEnv })

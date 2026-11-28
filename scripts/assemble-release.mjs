@@ -2,7 +2,7 @@ import { constants } from 'node:fs'
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hashFile, platformPackages, readVerifiedText, releaseLicenses, sharedReleaseDocuments, verify, verifyHostedPackage, writeManifest } from './package-checksums.mjs'
-import { hostedPackageHeader } from './package-provenance.mjs'
+import { hostedPackageHeader, readReleaseFrontendDigest, releaseFrontendDigestLine } from './package-provenance.mjs'
 import { mediaNotes } from './package-media-notes.mjs'
 
 const [windowsDirectory, macosDirectory, output, ...extra] = process.argv.slice(2)
@@ -25,6 +25,11 @@ async function verifiedText(platform, name) {
 
 for (const [platform, directory] of directories) {
   manifests.set(platform, await verifyHostedPackage(directory, platform))
+}
+
+const frontendDigest = readReleaseFrontendDigest(await verifiedText('windows', 'RELEASE-NOTES.md'))
+if (frontendDigest !== readReleaseFrontendDigest(await verifiedText('macos', 'RELEASE-NOTES.md'))) {
+  throw new Error('The platform artifacts have different tested frontend SHA-256 digests')
 }
 
 for (const name of sharedReleaseDocuments) {
@@ -52,6 +57,7 @@ try {
   const notesName = 'RELEASE-NOTES.md'
   const notes = [
     ...header,
+    releaseFrontendDigestLine(frontendDigest),
     '',
     '## 下载',
     '',

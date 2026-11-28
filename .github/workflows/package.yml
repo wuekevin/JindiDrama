@@ -180,6 +180,15 @@ jobs:
           done
       - name: confirm dependency files stayed unchanged
         run: git diff --exit-code -- go.mod go.sum frontend/package-lock.json
+      - name: verify built frontend digest
+        if: inputs.mode == 'release'
+        shell: bash
+        run: |
+          frontend_sha=$(node scripts/package-frontend-digest.mjs frontend/dist)
+          if [[ "$frontend_sha" != "$JD_TESTED_FRONTEND_SHA" ]]; then
+            echo 'The frontend build changed during native packaging or lacks test evidence'
+            exit 1
+          fi
       - name: sign application (macos release)
         if: runner.os == 'macOS' && inputs.mode == 'release'
         env:
