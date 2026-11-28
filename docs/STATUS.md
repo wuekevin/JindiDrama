@@ -1525,3 +1525,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 从原始 .75 Universal ZIP 使用字节匹配的程序和 Info.plist，以全新 SQLite 资料实际运行。用 macOS 原生目录选择器保存包含两部短剧的测试片库，再选择缺少 `catalog.json` 的目录。应用提示错误并保留原配置，重启后有效片库生效。测试片库使用项目自制 MP4。
 - 实际播放第 1 集、收藏并保存 4096 毫秒进度。获准导出的剧目通过系统保存对话框导出 MP4，文件 SHA-256 与源媒体一致。未声明导出许可的另一部剧可加载播放，且没有保存入口。从历史重启续播时实际看到已恢复到 4 秒。
 - 移除配置并重启后片库停用。原媒体和清单摘要不变，收藏和历史仍可查看且标示媒体不可用。四次正常退出后 SQLite 完整性通过。Go 本地片库测试及 .75 双平台 13 项 SHA-256 复验通过。证据见 `build/bin/qa-release75-licensed-directory/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
+
+## E11 .75 Apple Silicon 创建备份与恢复收藏和历史（2026-11-28）
+
+- 使用原始 .75 Universal ZIP 中字节匹配的应用，在两个隔离的资料目录实测。设置页只生成一份权限为 `0600` 的 SQLite 备份，没有遗留暂存文件。备份包含创建时仍只在活动 WAL 中的已提交收藏和第 2 集 7356 毫秒书签，源数据库主文件此时仍不包含这条书签。
+- 目标资料通过 macOS 系统文件选择器取消和选择损坏文件后均保持原数据。有效备份只补回 1 项收藏和 1 条历史，保留已存在的第 80 集 6500 毫秒断点，以及目标的主题、搜索、评论、弹幕和设置。重复导入新增 0 条。重启后界面显示 3 项收藏、两条历史和原浅色主题。SQLite 完整性、备份源文件和原始 ZIP 摘要均通过。
+- App 和 SQLite 备份恢复专项及 .75 双平台 13 项 SHA-256 复验通过。证据见 `build/bin/qa-release75-native-backup/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
