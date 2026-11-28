@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.76`，打包源提交为 `43ad1112acace31778c0d2c931193abf7f74a505`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.77`，打包源提交为 `5b8434d14a09a057ab6d46b48f2f293196d17810`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .77 本地打包 | Windows 与 macOS 共 13 项 SHA-256，Apple Silicon 启动、回滚、旧资料续看及会话恢复通过 | 主工作区 `build/bin/smoke-20261129.77/` |
 | .76 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 实际启动、回滚、旧资料续看及屏蔽词键盘聚焦通过 | 主工作区 `build/bin/smoke-20261128.76/` |
 | .75 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 实际启动、回滚、旧资料续看及 GitHub 更新检查通过 | 主工作区 `build/bin/smoke-20261128.75/` |
 | .74 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、回滚、旧资料续看和 GitHub 空频道实读通过 | 主工作区 `build/bin/smoke-20261128.74/` |
@@ -32,7 +33,7 @@
 | .51 双平台 CI | 修正设置页用例时序后，Windows 与 macOS 分别通过 393 项 Playwright、122 项 Vitest、Go 测试与桌面构建 | [修复后 CI](https://github.com/wuekevin/JindiDrama/actions/runs/45947965232) |
 | Windows 正式签名 | 托管打包要求签名 PFX。证书库脚本可使用 Windows 上的硬件密钥，已通过本地夹具 | 确认维护者实际可用的签名路径；正式成品的便携程序、安装器和卸载器通过原生验签及时间戳检查。[签名说明](../README.md#windows-证书库签名) |
 | macOS 正式签名与公证 | 本地成品为临时签名 | 为 `release-macos` 配置 Developer ID Application 和公证凭据；双架构归档通过票据验证与分发策略检查。[签名环境](../README.md#签名环境) |
-| 正式发布版在线更新 | Apple Silicon 通过合成预发布接口保存并启动实际 .61 归档，SQLite 数据保留 | 发布签名安装包后，用旧版验证 GitHub 版本发现、下载和签名版升级。[本地下载升级](../build/bin/qa-native-update-61/roundtrip.log) |
+| 正式发布版在线更新 | Apple Silicon 通过本机发布夹具，从 .76 下载并启动实际 .77 归档，SQLite 数据保留 | 发布签名安装包后，用旧版验证 GitHub 版本发现、下载和签名版升级。主工作区 `build/bin/qa-release76-upgrade77/roundtrip.log` |
 | 苹果 CMS 公网联调 | Go 直连已用合成授权片源验证目录及播放 | 使用可供项目联调的授权 HTTPS 端点和测试剧目，验证目录、搜索、详情、播放与授权限制。 |
 | 红果官方接口 | 等待第三方桌面接入授权、接口文档和测试环境 | 按[上游授权规定](UPSTREAM-AUTHORIZATION.md)验证目录、播放、登录、互动和同步。 |
 
@@ -1595,3 +1596,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Apple Silicon 从原始 ZIP 通过启动、正常退出和活动 WAL 回滚。在隔离 WebView 中预置旧版缓存副本，启动保留 SQLite 会话原值和时间戳，登录前直接读回确认 WebView 标记已移除。主动登录后正常写入并可重启恢复，历史格式的有效会话也从同一原始归档恢复。首次续看探针沿用了前一账号场景的测试缓存。隔离该缓存后，用同一归档和 .67.2 数据副本从第 80 集 12 秒续看，验证原数据库未变。通过实际 GitHub API 验证稳定和预发布频道均无下载项。
 - Chromium 和 WebKit 各 434 项，对照 17 份用例清单逐项通过。Vitest 151 项、Go 全量及 vet、Node 发行测试 25 项、Python 26 项、发行历史夹具通过。对 Go 生产源码、三个二进制和完整 npm 依赖的扫描未报告已知漏洞。两个工具各复核 Windows 7 项和 macOS 6 项 SHA-256，交付目录移入前后结果一致。
 - 本地文件位于 `build/bin/smoke-20261129.77/`，证据位于 `build/bin/qa-release-source-77/`。Windows 包无正式签名，macOS 使用独立测试标识和临时签名。本机无 Intel 运行环境，Windows 与 Intel Mac 原生及当前候选的 GitHub 打包仍待验收。最近 GitHub 成功批次仍为 .67.2，查询到签名环境、仓库级 Actions secrets 和 Release 均为 0。正式签名、公证、签名版在线升级及授权公网片源待验证。[GitHub .67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · [BMad](../_bmad-output/plan-e13-local-candidate77-packages.md)
+
+## E13 Apple Silicon .76 至 .77 本地升级演练（2026-11-29）
+
+- 从 `.76` 对应源码重建隔离旧版。替换发布查询和附件地址，固定保存对话框起始目录，并使用与原始 `.77` 相同的测试应用标识。旧版的 69 个前端内嵌文件与原始 `.76` 归档的 arm64 切片逐字节匹配。
+- 使用本机发布夹具和真实系统保存对话框。取消后无附件请求，错误 SHA-256 未留下目标文件。使用正确摘要后保存原始 `.77` ZIP 共 42,974,244 字节，匹配原清单并带系统隔离标记。解包核对签名结构、主程序及 Info.plist。
+- 从下载所得应用启动，恢复旧演示会话、两条收藏、第 80 集历史及预发布频道。升级前后逐项核对 9 张 SQLite 表的全部字段和结构，包括设置保存时间。演示会话、播放器和应用偏好在同一个 WebView 缓存文件内回读一致。SQLite 完整性为 `ok`，原始资料摘要一致。重验 `.76` 和 `.77` 双平台共 26 条 SHA-256 全部通过。证据见 `build/bin/qa-release76-upgrade77/`。正式签名版 GitHub 更新仍待验证。[BMad](../_bmad-output/plan-e13-local-candidate77-upgrade.md)
