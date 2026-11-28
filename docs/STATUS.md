@@ -1436,3 +1436,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 苹果 CMS 单剧详情返回其他 ID 或多条结果时，应用显示可重试的目录错误。空列表与明确下架仍显示未找到。Go 拒绝为错误详情颁发票据，前端也拦截桌面桥传来的错 ID。用户重试后可在同一路由恢复原剧目，其他 Provider 的详情行为沿用原约定。[苹果 CMS V10 单剧查询](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L40-L46) · [BMad](../_bmad-output/plan-e12-cms-exact-detail-retry.md)
 - Go 全量、vet 和苹果 CMS 竞态、前端类型检查与生产构建、Vitest 135 项通过。Chromium 和 WebKit 的片源目录和播放各 93 项通过。Chromium 首次遇磁盘空间不足，清理后用同一前端摘要重跑通过。Apple Silicon Wails 隔离构建使用合成 CMS 传输和项目内样片，实际显示详情错误、重试同一剧目并播放第 1 集。正常退出后保存 3043 ms，SQLite 完整性为 `ok`。隔离应用包含与浏览器生产构建相同的 69 个前端文件字节。授权公网片源及新源码的跨平台成品仍待验收。
+
+## E12 苹果 CMS 损坏目录页保留重试（2026-11-28）
+
+- 首页、搜索和分类使用同一目录校验。没有可显示剧目且含无法解码的行、未知上架状态或无效上架项时，返回可重试错误。存在可用剧目的混合页仍显示有效项。真正空页、明确下架页和缺省状态的兼容片源保留原行为。[BMad](../_bmad-output/plan-e12-cms-invalid-list-state.md)
+- Go 全量、vet 及苹果 CMS 竞态通过，复验同一分类页由坏响应恢复。Chromium、WebKit 目录专项各 20 项通过。Apple Silicon 隔离 Wails 构建用合成片源验证未知状态、无法解码行和明确下架同页时显示错误，点击「重试」恢复目录。实际记录一次损坏响应和一次正常响应，退出后 SQLite 完整性为 `ok`。原生构建包含浏览器使用的相同 69 个前端文件。授权公网片源和新源码跨平台原生仍待验收。

@@ -299,10 +299,15 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre string, page 
 	results := make([]provider.Drama, 0, len(data.List))
 	seen := make(map[string]bool)
 	skippedUnpublished := false
-	invalidPublished := false
+	invalidRows := data.invalidRows
 	for _, item := range data.List {
-		if item.publicationStatus() != "1" {
+		switch item.publicationStatus() {
+		case "0":
 			skippedUnpublished = true
+			continue
+		case "1":
+		default:
+			invalidRows = true
 			continue
 		}
 		if genre != "" && genreID(scalar(item.TypeID).text()) != genre {
@@ -311,7 +316,7 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre string, page 
 		id := scalar(item.ID).decimal(30)
 		title := metadataText(item.Name)
 		if id == "" || title == "" {
-			invalidPublished = true
+			invalidRows = true
 			continue
 		}
 		if seen[id] {
@@ -321,7 +326,7 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre string, page 
 		drama, _ := p.normalize(item, id, title)
 		results = append(results, drama)
 	}
-	if len(results) == 0 && invalidPublished {
+	if len(results) == 0 && invalidRows {
 		return CatalogPage{}, errUpstream
 	}
 	pageCount, ok := scalar(data.PageCount).pageNumber()
@@ -485,11 +490,12 @@ type record struct {
 }
 
 type response struct {
-	Code      json.RawMessage `json:"code"`
-	Page      json.RawMessage `json:"page"`
-	PageCount json.RawMessage `json:"pagecount"`
-	List      []record        `json:"list"`
-	Class     json.RawMessage `json:"class"`
+	Code        json.RawMessage `json:"code"`
+	Page        json.RawMessage `json:"page"`
+	PageCount   json.RawMessage `json:"pagecount"`
+	List        []record        `json:"list"`
+	Class       json.RawMessage `json:"class"`
+	invalidRows bool
 }
 
 func retryWait(value string, now time.Time) time.Duration {
@@ -581,6 +587,8 @@ func (p *Provider) request(ctx context.Context, params url.Values) (response, er
 			wire.response.List = append(wire.response.List, item)
 		} else if detail {
 			return response{}, errUpstream
+		} else {
+			wire.response.invalidRows = true
 		}
 	}
 	if len(rows) > 0 && len(wire.response.List) == 0 {

@@ -216,6 +216,7 @@ func TestCatalogShowsOnlyPublishedTitles(t *testing.T) {
 	const stringStatus = `{"vod_id":44,"vod_name":"旧版状态","type_id":7,"VOD_STATUS":"1"}`
 	const unavailable = `{"vod_id":41,"vod_name":"不可见剧目","type_id":8,"vod_status":0,"vod_play_url":"1$https://media.example.test/private.mp4"}`
 	const invalid = `{"vod_id":40,"vod_name":"无效状态","type_id":7,"vod_status":null}`
+	var recovered atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		switch {
@@ -224,7 +225,13 @@ func TestCatalogShowsOnlyPublishedTitles(t *testing.T) {
 		case query.Get("ids") == "41":
 			_, _ = fmt.Fprintf(w, `{"code":1,"list":[%s]}`, unavailable)
 		case query.Get("pg") == "2":
-			_, _ = fmt.Fprintf(w, `{"code":1,"page":2,"pagecount":3,"list":[%s,%s]}`, unavailable, invalid)
+			_, _ = fmt.Fprintf(w, `{"code":1,"page":2,"pagecount":3,"list":[%s]}`, unavailable)
+		case query.Get("pg") == "3":
+			rows := unavailable + "," + invalid
+			if recovered.Load() {
+				rows = current
+			}
+			_, _ = fmt.Fprintf(w, `{"code":1,"page":3,"pagecount":3,"list":[%s]}`, rows)
 		default:
 			_, _ = fmt.Fprintf(w, `{"code":1,"page":1,"pagecount":3,"list":[%s,%s,%s,%s,%s]}`,
 				unavailable, current, legacy, invalid, stringStatus)
@@ -251,6 +258,14 @@ func TestCatalogShowsOnlyPublishedTitles(t *testing.T) {
 	page, err = p.CatalogGenrePage(t.Context(), "7", 2)
 	if err != nil || page.Page != 2 || len(page.Entries) != 0 || !page.HasMore {
 		t.Errorf("filtered page should still allow the next page: %+v, %v", page, err)
+	}
+	if corrupt, err := p.CatalogGenrePage(t.Context(), "7", 3); err != errUpstream || len(corrupt.Entries) != 0 || corrupt.HasMore {
+		t.Errorf("invalid publication state must make an otherwise empty page retryable: %+v, %v", corrupt, err)
+	}
+	recovered.Store(true)
+	page, err = p.CatalogGenrePage(t.Context(), "7", 3)
+	if err != nil || page.Page != 3 || page.HasMore || len(page.Entries) != 1 || page.Entries[0].Title != "海岛来信" {
+		t.Errorf("the same category page should recover on retry: %+v, %v", page, err)
 	}
 	id := p.idPrefix + "41"
 	if detail, err := p.CatalogDetail(t.Context(), id); !errors.Is(err, provider.ErrNotFound) || detail.Drama.ID != "" {
@@ -331,6 +346,9 @@ func TestCatalogPageMetadata(t *testing.T) {
 		{"empty page", 2, `"page":2,"pagecount":5,`, "", false, nil},
 		{"invalid record ID", 2, `"page":2,"pagecount":5,`, `{"vod_id":"a","vod_name":"无效"}`, false, errUpstream},
 		{"title empty after sanitization", 2, `"page":2,"pagecount":5,`, `{"vod_id":41,"vod_name":"<b> </b> https://catalog.example.test/secret"}`, false, errUpstream},
+		{"unknown publication state", 1, `"page":1,"pagecount":2,`, `{"vod_id":41,"vod_name":"无效","vod_status":null}`, false, errUpstream},
+		{"malformed row with unpublished row", 2, `"page":2,"pagecount":5,`, `{"vod_id":42,"vod_name":[]},{"vod_id":41,"vod_name":"下架","vod_status":"0"}`, false, errUpstream},
+		{"valid row with unknown publication state", 2, `"page":2,"pagecount":5,`, `{"vod_id":41,"vod_name":"无效","vod_status":2},` + valid, true, nil},
 		{"invalid published row with hidden row", 2, `"page":2,"pagecount":5,`, `{"vod_id":"a","vod_name":"无效"},{"vod_id":41,"vod_name":"下架","vod_status":0}`, false, errUpstream},
 		{"valid row with invalid title", 2, `"page":2,"pagecount":5,`, `{"vod_id":41,"vod_name":"<b> </b>"},` + valid, true, nil},
 		{"valid and malformed rows", 2, `"page":2,"pagecount":5,`, `null,{"vod_id":41,"vod_name":[]},{"vod_id":43,"vod_name":"重复字段","VOD_NAME":"重复字段"},` + valid + `,7`, true, nil},
