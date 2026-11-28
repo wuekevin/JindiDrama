@@ -20,7 +20,7 @@ jobs:
         with: { go-version-file: go.mod }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
-      - run: node --test scripts/package-checksums.test.mjs scripts/assemble-release.test.mjs
+      - run: node --test scripts/package-checksums.test.mjs scripts/assemble-release.test.mjs scripts/validate-release-credentials.test.mjs
       - shell: bash
         run: bash scripts/test-verify-distribution-source.sh
       - if: runner.os == 'macOS'

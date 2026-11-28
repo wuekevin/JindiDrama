@@ -62,7 +62,6 @@ jobs:
           echo "PACKAGE_CORE_VERSION=$core" >> "$GITHUB_ENV"
       - name: validate macOS release credentials
         if: runner.os == 'macOS' && inputs.mode == 'release'
-        shell: bash
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -70,30 +69,13 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-        run: |
-          missing=()
-          for key in MACOS_CERT_P12 MACOS_CERT_PASSWORD MACOS_SIGN_IDENTITY APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
-            if [[ -z "${!key}" ]]; then missing+=("$key"); fi
-          done
-          if (( ${#missing[@]} )); then
-            echo "Missing release credentials: ${missing[*]}"
-            exit 1
-          fi
+        run: node scripts/validate-release-credentials.mjs macos
       - name: validate Windows release credentials
         if: runner.os == 'Windows' && inputs.mode == 'release'
-        shell: bash
         env:
           WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-        run: |
-          missing=()
-          for key in WINDOWS_CERT_PFX WINDOWS_CERT_PASSWORD; do
-            if [[ -z "${!key}" ]]; then missing+=("$key"); fi
-          done
-          if (( ${#missing[@]} )); then
-            echo "Missing release credentials: ${missing[*]}"
-            exit 1
-          fi
+        run: node scripts/validate-release-credentials.mjs windows
       - name: build the frontend from its lockfile
         working-directory: frontend
         run: npm ci && npm run build
