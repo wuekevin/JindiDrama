@@ -330,7 +330,10 @@ func TestCatalogPageMetadata(t *testing.T) {
 		{"no page count on a later page", 2, `"page":2,`, valid, false, nil},
 		{"unusable page count", 1, `"page":1,"pagecount":"2 pages",`, valid, false, nil},
 		{"empty page", 2, `"page":2,"pagecount":5,`, "", false, nil},
-		{"invalid records", 2, `"page":2,"pagecount":5,`, `{"vod_id":"a","vod_name":"无效"}`, false, nil},
+		{"invalid record ID", 2, `"page":2,"pagecount":5,`, `{"vod_id":"a","vod_name":"无效"}`, false, errUpstream},
+		{"title empty after sanitization", 2, `"page":2,"pagecount":5,`, `{"vod_id":41,"vod_name":"<b> </b> https://catalog.example.test/secret"}`, false, errUpstream},
+		{"invalid published row with hidden row", 2, `"page":2,"pagecount":5,`, `{"vod_id":"a","vod_name":"无效"},{"vod_id":41,"vod_name":"下架","vod_status":0}`, false, errUpstream},
+		{"valid row with invalid title", 2, `"page":2,"pagecount":5,`, `{"vod_id":41,"vod_name":"<b> </b>"},` + valid, true, nil},
 		{"valid and malformed rows", 2, `"page":2,"pagecount":5,`, `null,{"vod_id":41,"vod_name":[]},{"vod_id":43,"vod_name":"重复字段","VOD_NAME":"重复字段"},` + valid + `,7`, true, nil},
 		{"all rows malformed", 2, `"page":2,"pagecount":5,`, `null,{"vod_id":41,"vod_name":[]},7`, false, errUpstream},
 		{"record cap counts malformed rows", 2, `"page":2,"pagecount":5,`, strings.Repeat("null,", maxRecords) + valid, false, errUpstream},
@@ -376,7 +379,7 @@ func TestCatalogPageMetadata(t *testing.T) {
 				return
 			}
 			wantEntries := 0
-			if tt.list == valid || tt.name == "valid and malformed rows" {
+			if strings.Contains(tt.list, valid) {
 				wantEntries = 1
 			}
 			if got.Page != tt.page || got.HasMore != tt.hasMore || got.Entries == nil || len(got.Entries) != wantEntries {
@@ -471,6 +474,8 @@ func TestCatalogGenrePageMatchesEveryRecord(t *testing.T) {
 		{"ignores malformed member", wideID, 1, `{"code":1,"page":1,"pagecount":2,"list":[{"vod_id":43,"vod_name":[],"type_id":` + wideID + `},` + row + `]}`, 1, true, nil},
 		{"next page", "00" + wideID, 2, `{"code":1,"page":"2","pagecount":2,"list":[{"vod_id":43,"vod_name":"下一部","type_id":"00` + wideID + `"}]}`, 1, false, nil},
 		{"empty page", wideID, 2, `{"code":1,"page":2,"pagecount":3,"list":[]}`, 0, false, nil},
+		{"invalid title in requested genre", wideID, 2, `{"code":1,"page":2,"pagecount":3,"list":[{"vod_id":43,"vod_name":"<b> </b>","type_id":` + wideID + `}]}`, 0, false, errUpstream},
+		{"wrong genre with invalid title", wideID, 2, `{"code":1,"page":2,"pagecount":3,"list":[{"vod_id":43,"vod_name":"<b> </b>","type_id":3}]}`, 0, false, errGenreMismatch},
 		{"mixed page", wideID, 1, `{"code":1,"list":[` + row + `,{"vod_id":43,"vod_name":"同类标签","type_name":"分类剧目","type_id":3}]}`, 0, false, errGenreMismatch},
 		{"unverifiable type with a valid row", wideID, 1, `{"code":1,"list":[` + row + `,{"vod_id":43,"vod_name":"无效分类","type_id":{}}]}`, 0, false, errGenreMismatch},
 		{"missing type", wideID, 1, `{"code":1,"list":[` + row + `,{"vod_id":43,"vod_name":"缺少类型"}]}`, 0, false, errGenreMismatch},

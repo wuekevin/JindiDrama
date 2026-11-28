@@ -1302,3 +1302,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 复现 .67.2 托管包曾出现的换行差异。用同一份 Git 索引、Node 及锁定依赖分别模拟 CRLF 和 LF 检出，原版构建的前端目录 SHA-256 不同。增加 Git 属性后，两种方式检出的 69 个生产文件路径与内容逐一相同，目录摘要与 .68 的 LF 构建一致。
 - 属性覆盖前端文件、内嵌的隐私说明和演示目录 JSON。四份检出中的 13 个受版本控制的媒体文件均与原始 Git 文件逐字节一致。Node 发行工具 18 项通过。当前验证在同一台机器隔离行尾变量。下一次跨平台托管构建可复验实际 runner。 [Git 属性文档](https://git-scm.com/docs/gitattributes#_checking_out_and_checking_in) · [BMad](../_bmad-output/plan-e13-frontend-checkout-line-endings.md)
+
+## E12 苹果 CMS 无效上架列表支持重试（2026-11-28）
+
+- 原版在收到上架条目但无有效 ID 或清洗后标题时，将列表误判为成功返回的空页。没有可显示条目且发现上述坏记录时，返回已有的「苹果 CMS 目录暂不可用」错误。真正空页、仅含下架内容和含有效剧目的混合页保留原分页规则。原有分类匹配与详情、播放校验继续生效。
+- 桌面桥回归确认相同关键词和页码重试可以恢复，设置测试与保存拒绝无效首页并保留已存地址。Go 全量、vet、App/CMS 竞态、Windows x64 交叉 vet，以及 Chromium 和 WebKit 各 5 项分页、错误与重试用例通过。
+- Apple Silicon 隔离 Wails 应用以合成传输复现首页提示，用实际的「重试」按钮恢复剧目。两次上游请求依次收到无效与正常响应。正常退出，SQLite 完整性通过。构建时为本机直接 Go 链接显式补充系统框架。授权公网片源和跨平台成品待联调。主工作区日志位于 `build/bin/qa-cms-invalid-page-metadata/`。[BMad](../_bmad-output/plan-e12-cms-invalid-page-metadata.md)

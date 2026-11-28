@@ -299,6 +299,7 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre string, page 
 	results := make([]provider.Drama, 0, len(data.List))
 	seen := make(map[string]bool)
 	skippedUnpublished := false
+	invalidPublished := false
 	for _, item := range data.List {
 		if item.publicationStatus() != "1" {
 			skippedUnpublished = true
@@ -309,12 +310,19 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre string, page 
 		}
 		id := scalar(item.ID).decimal(30)
 		title := metadataText(item.Name)
-		if id == "" || title == "" || seen[id] {
+		if id == "" || title == "" {
+			invalidPublished = true
+			continue
+		}
+		if seen[id] {
 			continue
 		}
 		seen[id] = true
 		drama, _ := p.normalize(item, id, title)
 		results = append(results, drama)
+	}
+	if len(results) == 0 && invalidPublished {
+		return CatalogPage{}, errUpstream
 	}
 	pageCount, ok := scalar(data.PageCount).pageNumber()
 	return CatalogPage{

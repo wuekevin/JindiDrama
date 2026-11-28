@@ -36,6 +36,8 @@ func appleCMSSettingsFixture(t *testing.T) *http.Client {
 			body = `{"code":1,"list":[]}`
 		case "bad-page.example.test":
 			body = `{"code":1,"page":2,"list":[]}`
+		case "bad-title.example.test":
+			body = `{"code":1,"page":1,"pagecount":2,"list":[{"vod_id":42,"vod_name":"<b> </b>"}]}`
 		case "bad-response.example.test":
 			body = `{"code":1,"list":"response-private"}`
 		case "redirect.example.test":
@@ -138,6 +140,7 @@ func TestAppleCMSSettingsRejectFailuresWithoutReplacingSavedURL(t *testing.T) {
 		{"https://catalog.example.test/#private", errAppleCMSUserURL},
 		{"https://catalog.example.test/" + strings.Repeat("中", 500), errAppleCMSUserURL},
 		{"https://bad-response.example.test", errAppleCMSConnection},
+		{"https://bad-title.example.test", errAppleCMSConnection},
 		{"https://bad-page.example.test", errAppleCMSConnection},
 		{"https://redirect.example.test", errAppleCMSConnection},
 		{"https://unavailable.example.test", errAppleCMSConnection},

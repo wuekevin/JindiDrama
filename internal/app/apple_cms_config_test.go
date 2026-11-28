@@ -319,6 +319,7 @@ func TestAppleCMSCatalogPageBinding(t *testing.T) {
 
 	client := newCatalogMediaClient()
 	var calls []string
+	searchFails := true
 	client.Transport = catalogRoundTripper(func(req *http.Request) (*http.Response, error) {
 		q := req.URL.Query()
 		calls = append(calls, q.Get("pg")+":"+q.Get("wd"))
@@ -328,7 +329,12 @@ func TestAppleCMSCatalogPageBinding(t *testing.T) {
 		}
 		body := `{"code":1,"page":"2","pagecount":"3","list":[{"vod_id":42,"vod_name":"岸边灯塔"}]}`
 		if q.Has("wd") {
-			body = `{"code":1,"page":2,"pagecount":2,"list":[{"vod_id":43,"vod_name":"海岛归航"}]}`
+			if searchFails {
+				body = `{"code":1,"page":2,"pagecount":3,"list":[{"vod_id":43,"vod_name":"<b> </b>"}]}`
+				searchFails = false
+			} else {
+				body = `{"code":1,"page":2,"pagecount":2,"list":[{"vod_id":43,"vod_name":"海岛归航"}]}`
+			}
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
@@ -339,6 +345,10 @@ func TestAppleCMSCatalogPageBinding(t *testing.T) {
 	directory, err := a.CatalogPage("", 2)
 	if err != nil || directory.Page != 2 || !directory.HasMore || len(directory.Entries) != 1 || directory.Entries[0].Title != "岸边灯塔" {
 		t.Fatalf("directory page = %+v, %v", directory, err)
+	}
+	failed, err := a.CatalogPage(" 海岛 ", 2)
+	if err == nil || err.Error() != "苹果 CMS 目录暂不可用" || len(failed.Entries) != 0 || failed.HasMore {
+		t.Fatalf("invalid search page = %+v, %v", failed, err)
 	}
 	search, err := a.CatalogPage(" 海岛 ", 2)
 	if err != nil || search.Page != 2 || search.HasMore || len(search.Entries) != 1 || search.Entries[0].Title != "海岛归航" {
@@ -351,7 +361,7 @@ func TestAppleCMSCatalogPageBinding(t *testing.T) {
 	if _, err := a.CatalogPage("", 100001); err == nil {
 		t.Fatal("expected page bound")
 	}
-	if got := strings.Join(calls, ","); got != "2:,2:海岛" {
+	if got := strings.Join(calls, ","); got != "2:,2:海岛,2:海岛" {
 		t.Fatalf("upstream queries = %s", got)
 	}
 }
