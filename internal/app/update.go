@@ -92,7 +92,7 @@ func (a *App) checkReleaseUpdate(ctx context.Context, stableAPI, previewAPI, ins
 	if channel == update.Preview {
 		check, api = update.CheckPreview, previewAPI
 	}
-	result, err := check(ctx, update.NewCheckClient(a.updateCheckRetryAt), api, installed)
+	result, err := check(ctx, update.NewCheckClient(a.updateRetryDeadline), api, installed)
 
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
@@ -111,7 +111,7 @@ func (a *App) checkReleaseUpdate(ctx context.Context, stableAPI, previewAPI, ins
 	return result, err
 }
 
-func (a *App) updateCheckRetryAt() time.Time {
+func (a *App) updateRetryDeadline() time.Time {
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	return a.updateRetryAt

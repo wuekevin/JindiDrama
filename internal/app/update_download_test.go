@@ -4,10 +4,95 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"jindi-drama/internal/update"
 )
+
+func TestUpdateDownloadSharesRateLimitWithChecks(t *testing.T) {
+	a := New()
+	asset := &update.Asset{Name: "fixture.zip"}
+	a.releaseAsset, a.releaseURL = asset, validReleasePage
+	dir := t.TempDir()
+	path := filepath.Join(dir, asset.Name)
+	deadline := time.Now().Add(time.Minute)
+	picks, downloads := 0, 0
+	pick := func(options runtime.SaveDialogOptions) (string, error) {
+		picks++
+		if options.DefaultFilename != asset.Name {
+			t.Errorf("default filename = %q, want %q", options.DefaultFilename, asset.Name)
+		}
+		return path, nil
+	}
+	download := func(candidate *update.Asset, ctx context.Context, _ io.Writer) error {
+		downloads++
+		if candidate != asset {
+			t.Fatal("downloaded a different asset")
+		}
+		if downloads == 1 {
+			return update.DownloadRateLimitError{RetryAt: deadline}
+		}
+		a.CancelUpdateDownload()
+		return ctx.Err()
+	}
+	ensureEmpty := func() {
+		t.Helper()
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+			t.Fatalf("unexpected output after failed or canceled download: %v, %v", entries, err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		var limited update.DownloadRateLimitError
+		if saved, err := a.downloadUpdateFile(validReleasePage, pick, download); saved != "" ||
+			!errors.As(err, &limited) || !limited.RetryAt.Equal(deadline) {
+			t.Fatalf("download %d rate limit = %q, %v", i+1, saved, err)
+		}
+		ensureEmpty()
+	}
+	if picks != 1 || downloads != 1 {
+		t.Fatalf("cooldown opened %d dialogs and sent %d downloads, want one of each", picks, downloads)
+	}
+	expectReleasePageError(t, a, validReleasePage, "窗口尚未就绪")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("update check reached the server during download cooldown")
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+	var checkLimited update.CheckRateLimitError
+	if _, err := a.checkReleaseUpdate(t.Context(), server.URL, server.URL, "v0.1.0"); !errors.As(err, &checkLimited) ||
+		!checkLimited.RetryAt.Equal(deadline) {
+		t.Fatalf("check should share the download deadline: %v", err)
+	}
+	a.updateMu.Lock()
+	a.updateRetryAt = time.Now().Add(-time.Second)
+	a.releaseAsset, a.releaseURL = asset, validReleasePage
+	a.updateMu.Unlock()
+	if saved, err := a.downloadUpdateFile(validReleasePage, pick, download); saved != "" || err != nil || picks != 2 || downloads != 2 {
+		t.Fatalf("after cooldown, canceled download = %q, %v, dialogs %d, downloads %d", saved, err, picks, downloads)
+	}
+	ensureEmpty()
+
+	// An overlapping check can complete while the save dialog is open.
+	delayedPick := func(options runtime.SaveDialogOptions) (string, error) {
+		a.updateMu.Lock()
+		a.updateRetryAt = deadline
+		a.updateMu.Unlock()
+		return pick(options)
+	}
+	var downloadLimited update.DownloadRateLimitError
+	if saved, err := a.downloadUpdateFile(validReleasePage, delayedPick, download); saved != "" ||
+		!errors.As(err, &downloadLimited) || !downloadLimited.RetryAt.Equal(deadline) || picks != 3 || downloads != 2 {
+		t.Fatalf("limit during save dialog = %q, %v, dialogs %d, downloads %d", saved, err, picks, downloads)
+	}
+	ensureEmpty()
+}
 
 func TestSaveUpdateOnlyPublishesVerifiedFile(t *testing.T) {
 	dir := t.TempDir()

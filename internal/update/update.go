@@ -185,19 +185,24 @@ func NewCheckClient(retryAt func() time.Time) *http.Client {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	if retryAt != nil {
-		client.Transport = checkTransport{RoundTripper: http.DefaultTransport, retryAt: retryAt}
+		client.Transport = retryTransport{
+			RoundTripper: http.DefaultTransport,
+			retryAt:      retryAt,
+			limited:      func(at time.Time) error { return CheckRateLimitError{RetryAt: at} },
+		}
 	}
 	return client
 }
 
-type checkTransport struct {
+type retryTransport struct {
 	http.RoundTripper
 	retryAt func() time.Time
+	limited func(time.Time) error
 }
 
-func (t checkTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+func (t retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if retryAt := t.retryAt(); retryAt.After(time.Now()) {
-		return nil, CheckRateLimitError{RetryAt: retryAt}
+		return nil, t.limited(retryAt)
 	}
 	return t.RoundTripper.RoundTrip(req)
 }

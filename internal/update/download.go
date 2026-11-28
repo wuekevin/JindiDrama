@@ -20,6 +20,15 @@ var (
 	errWriteUpdateStage     = errors.New("无法写入更新文件，请检查保存位置和可用空间")
 )
 
+// DownloadRateLimitError carries the GitHub retry deadline for the desktop session.
+type DownloadRateLimitError struct {
+	RetryAt time.Time
+}
+
+func (DownloadRateLimitError) Error() string {
+	return "GitHub 下载请求过于频繁，请稍后重试或前往发布页下载"
+}
+
 type releaseAsset struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
@@ -66,8 +75,8 @@ func allowedAssetRedirect(target *url.URL) bool {
 		(target.Host == "release-assets.githubusercontent.com" || target.Host == "objects.githubusercontent.com")
 }
 
-func assetClient() *http.Client {
-	return &http.Client{
+func assetClient(retryAt func() time.Time) *http.Client {
+	client := &http.Client{
 		Timeout: 5 * time.Minute,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) > 3 || !allowedAssetRedirect(req.URL) {
@@ -76,12 +85,20 @@ func assetClient() *http.Client {
 			return nil
 		},
 	}
+	if retryAt != nil {
+		client.Transport = retryTransport{
+			RoundTripper: http.DefaultTransport,
+			retryAt:      retryAt,
+			limited:      func(at time.Time) error { return DownloadRateLimitError{RetryAt: at} },
+		}
+	}
+	return client
 }
 
 // Download writes to a caller-owned staging file. Publish it only on success.
-func (a *Asset) Download(ctx context.Context, target io.Writer) error {
+func (a *Asset) Download(ctx context.Context, target io.Writer, retryAt func() time.Time) error {
 	endpoint := DefaultPreviewAPI + "/assets/" + strconv.FormatInt(a.id, 10)
-	return a.download(ctx, target, assetClient(), endpoint)
+	return a.download(ctx, target, assetClient(retryAt), endpoint)
 }
 
 func (a *Asset) download(ctx context.Context, target io.Writer, client *http.Client, endpoint string) error {
@@ -99,6 +116,10 @@ func (a *Asset) download(ctx context.Context, target io.Writer, client *http.Cli
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
 			return ctxErr
+		}
+		var limited DownloadRateLimitError
+		if errors.As(err, &limited) {
+			return limited
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			return errAssetDownloadTimeout
@@ -167,7 +188,7 @@ func assetResponseError(resp *http.Response) error {
 	status := resp.StatusCode
 	switch {
 	case isGitHubRateLimited(resp):
-		return errors.New("GitHub 下载请求过于频繁，请稍后重试或前往发布页下载")
+		return DownloadRateLimitError{RetryAt: checkRetryAt(resp.Header, time.Now())}
 	case status == http.StatusForbidden || status == http.StatusUnauthorized:
 		return errors.New("GitHub 拒绝下载该安装包，请前往发布页确认访问权限")
 	case status == http.StatusNotFound || status == http.StatusGone:

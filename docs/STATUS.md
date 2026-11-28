@@ -1462,3 +1462,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 桌面更新检查识别到 GitHub 限流时，如果响应没有有效的未来重试时间，稳定和预发布频道共用一分钟等待。有效的服务端截止时间优先，普通 HTTP 错误继续使用现有提示。[GitHub 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) · [BMad](../_bmad-output/plan-e13-update-default-rate-window.md)
 - Go 全量、vet、App 和更新模块竞态通过。Chromium 和 WebKit 的设置专项各通过 2 项。Apple Silicon 隔离构建使用相同的 69 个前端文件，并仅替换检查更新的 HTTP 目标。收到没有重试时间的 429 后，切换频道并检查时未发出新请求，61.53 秒后再次操作成功发出请求并恢复正常。正常退出后预发布选择已保存，SQLite 完整性为 `ok`。
 - 本轮只读查询确认 GitHub 尚无正式签名所用的两个环境、仓库级 Actions secrets 或 Release。当前候选的 GitHub 成品验收、正式签名及公证、签名版在线升级仍待完成。
+
+## E13 更新下载共用 GitHub 限流等待（2026-11-28）
+
+- 下载遇到 GitHub 限流后，共用现有的更新检查等待时间。已在等待中的用户再次点击下载时，应用在保存对话框和网络请求之前返回提示。未提供有效截止时间时使用一分钟，仍使用已知的服务端截止时间及现有错误文案。安装包请求跟随 GitHub CDN 重定向时也会复查等待时间。等待结束可手动重试。[GitHub 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) · [BMad](../_bmad-output/plan-e13-update-download-rate-window.md)
+- Go 全量、vet 和 App 与更新模块竞态通过，Windows x64 App 测试程序交叉编译通过。回归覆盖保存对话框打开期间收到限流、持续等待、取消及暂存目录清理。Apple Silicon 隔离桌面使用本机 HTTP 夹具和真实系统保存对话框，取消时未下载，收到 429 后提前重试未打开对话框或发出请求。13.28 秒后恢复，保存的 .74 macOS 测试归档共 42,967,934 字节，SHA-256 匹配原清单且保留系统隔离标记。原生内嵌的 69 个前端文件一致，正常退出后 SQLite 完整性为 `ok`。签名版公开升级和当前候选的跨平台原生验收待完成。

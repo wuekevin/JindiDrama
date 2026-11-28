@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 )
 
 func TestSelectUpdateAsset(t *testing.T) {
@@ -64,16 +65,17 @@ func TestUpdateDownloadHTTPFailure(t *testing.T) {
 		status        int
 		header, value string
 		want          string
+		wait          time.Duration
 	}{
-		{"rate limited", http.StatusTooManyRequests, "", "", "下载请求过于频繁"},
-		{"primary limit", http.StatusForbidden, "X-RateLimit-Remaining", "0", "下载请求过于频繁"},
-		{"secondary limit", http.StatusForbidden, "Retry-After", "60", "下载请求过于频繁"},
-		{"forbidden", http.StatusForbidden, "X-RateLimit-Remaining", "10", "确认访问权限"},
-		{"unauthorized", http.StatusUnauthorized, "", "", "确认访问权限"},
-		{"unavailable", http.StatusServiceUnavailable, "", "", "下载服务暂时不可用"},
-		{"missing", http.StatusNotFound, "", "", "重新检查更新"},
-		{"removed", http.StatusGone, "", "", "重新检查更新"},
-		{"redirect refused", http.StatusFound, "", "", "前往发布页下载"},
+		{"rate limited", http.StatusTooManyRequests, "", "", "下载请求过于频繁", time.Minute},
+		{"primary limit", http.StatusForbidden, "X-RateLimit-Remaining", "0", "下载请求过于频繁", time.Minute},
+		{"secondary limit", http.StatusForbidden, "Retry-After", "17", "下载请求过于频繁", 17 * time.Second},
+		{"forbidden", http.StatusForbidden, "X-RateLimit-Remaining", "10", "确认访问权限", 0},
+		{"unauthorized", http.StatusUnauthorized, "", "", "确认访问权限", 0},
+		{"unavailable", http.StatusServiceUnavailable, "", "", "下载服务暂时不可用", 0},
+		{"missing", http.StatusNotFound, "", "", "重新检查更新", 0},
+		{"removed", http.StatusGone, "", "", "重新检查更新", 0},
+		{"redirect refused", http.StatusFound, "", "", "前往发布页下载", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -86,7 +88,15 @@ func TestUpdateDownloadHTTPFailure(t *testing.T) {
 			defer server.Close()
 			var staged bytes.Buffer
 			asset := Asset{size: 3}
+			before := time.Now()
 			err := asset.download(context.Background(), &staged, server.Client(), server.URL)
+			var limited DownloadRateLimitError
+			if errors.As(err, &limited) != (tc.wait > 0) {
+				t.Fatalf("download returned unexpected rate limit result: %v", err)
+			}
+			if tc.wait > 0 && (limited.RetryAt.Before(before.Add(tc.wait)) || limited.RetryAt.After(time.Now().Add(tc.wait))) {
+				t.Fatalf("retry deadline %v does not reflect wait %v after request", limited.RetryAt, tc.wait)
+			}
 			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private response") {
 				t.Fatalf("want %q, got %v", tc.want, err)
 			}
@@ -188,8 +198,32 @@ func TestUpdateDownloadBodyTimeout(t *testing.T) {
 	}
 }
 
+func TestUpdateDownloadRechecksCooldownBeforeRedirect(t *testing.T) {
+	var deadline time.Time
+	client := assetClient(func() time.Time { return deadline })
+	transport := client.Transport.(retryTransport)
+	calls := 0
+	transport.RoundTripper = downloadTestTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.URL.Host != "api.github.com" {
+			t.Fatalf("unexpected request during cooldown: %s", req.URL.Host)
+		}
+		deadline = time.Now().Add(time.Minute)
+		header := http.Header{"Location": {"https://release-assets.githubusercontent.com/archive.zip"}}
+		return &http.Response{StatusCode: http.StatusFound, Header: header, Body: http.NoBody}, nil
+	})
+	client.Transport = transport
+	asset := Asset{size: 3}
+	var staged bytes.Buffer
+	var limited DownloadRateLimitError
+	err := asset.download(t.Context(), &staged, client, DefaultPreviewAPI+"/assets/17")
+	if !errors.As(err, &limited) || !limited.RetryAt.Equal(deadline) || calls != 1 || staged.Len() != 0 {
+		t.Fatalf("redirect cooldown = %v, requests %d, staged %d bytes", err, calls, staged.Len())
+	}
+}
+
 func TestUpdateRedirectPolicy(t *testing.T) {
-	redirect := assetClient().CheckRedirect
+	redirect := assetClient(nil).CheckRedirect
 	for _, tc := range []struct {
 		link    string
 		hops    int

@@ -9,8 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"jindi-drama/internal/update"
 )
 
 // DownloadUpdate saves the package bound to the last verified release check.
@@ -46,11 +49,23 @@ func (a *App) DownloadUpdateFile(releaseURL string) (string, error) {
 	if a.ctx == nil {
 		return "", errors.New("窗口尚未就绪")
 	}
+	return a.downloadUpdateFile(releaseURL, func(options runtime.SaveDialogOptions) (string, error) {
+		return runtime.SaveFileDialog(a.ctx, options)
+	}, func(asset *update.Asset, ctx context.Context, target io.Writer) error {
+		return asset.Download(ctx, target, a.updateRetryDeadline)
+	})
+}
+
+func (a *App) downloadUpdateFile(releaseURL string, pick func(runtime.SaveDialogOptions) (string, error), download func(*update.Asset, context.Context, io.Writer) error) (string, error) {
 	a.updateMu.Lock()
 	asset := a.releaseAsset
 	if asset == nil || releaseURL != a.releaseURL {
 		a.updateMu.Unlock()
 		return "", errors.New("安装包已变更，请重新检查更新")
+	}
+	if deadline := a.updateRetryAt; deadline.After(time.Now()) {
+		a.updateMu.Unlock()
+		return "", update.DownloadRateLimitError{RetryAt: deadline}
 	}
 	if !a.beginMediaExport() {
 		a.updateMu.Unlock()
@@ -68,7 +83,7 @@ func (a *App) DownloadUpdateFile(releaseURL string) (string, error) {
 	}()
 
 	ext := filepath.Ext(asset.Name)
-	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	path, err := pick(runtime.SaveDialogOptions{
 		Title:                "保存新版安装包",
 		DefaultFilename:      asset.Name,
 		Filters:              []runtime.FileFilter{{DisplayName: "金帝短剧安装包", Pattern: "*" + ext}},
@@ -85,11 +100,29 @@ func (a *App) DownloadUpdateFile(releaseURL string) (string, error) {
 	}
 	a.updateMu.Lock()
 	current := asset == a.releaseAsset
+	deadline := a.updateRetryAt
 	a.updateMu.Unlock()
 	if !current {
 		return "", errors.New("安装包已变更，请重新检查更新")
 	}
-	saved, err := saveUpdate(ctx, path, asset.Download, asset.VerifySaved, func(publish func() error) error {
+	if deadline.After(time.Now()) {
+		return "", update.DownloadRateLimitError{RetryAt: deadline}
+	}
+	saved, err := saveUpdate(ctx, path, func(ctx context.Context, output io.Writer) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := download(asset, ctx, output)
+		var limited update.DownloadRateLimitError
+		if errors.As(err, &limited) {
+			a.updateMu.Lock()
+			if limited.RetryAt.After(a.updateRetryAt) {
+				a.updateRetryAt = limited.RetryAt
+			}
+			a.updateMu.Unlock()
+		}
+		return err
+	}, asset.VerifySaved, func(publish func() error) error {
 		a.updateMu.Lock()
 		defer a.updateMu.Unlock()
 		return publish()
