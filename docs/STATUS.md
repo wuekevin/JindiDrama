@@ -1609,3 +1609,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 本地默认分支审核候选 `codex/default-branch-sync-review-20261129` 指向 `d744da84ae75f4401edf6788bf3ebf8833b14760`。文件树与当前独立发行源码 `77d491b0c5dc3e8c06aaa317d789a2d4131aa928` 完全一致。保留本地 main 两条未发布的提交，可从已核对的远端基线快进。审核候选因保留旧历史，按预期未通过独立发行历史检查。打包所需的独立发行引用通过该检查。
 - 默认分支审核候选重新构建后，前端摘要与 `.77` 完全一致。Vitest 151 项、Go 全量和 vet 通过，Go 开发与生产扫描及完整 npm 审计未报告已知漏洞。版本范围逐项对照表明，GitHub 当前 35 条开放 Dependabot 告警均命中旧依赖，候选依赖命中 0 条。告警仍按 GitHub 当前默认分支计算。
 - 准备本地引用前后，主工作区已跟踪差异、路径状态及暂存区的摘要一致。GitHub 的三个指定引用读回一致，GitHub 默认分支依旧是 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`，两个新分支仅存在于本地。证据见主工作区 `build/bin/qa-default-branch-sync-77/`。[BMad](../_bmad-output/plan-e13-local-candidate77-github-preflight.md)
+
+## E06 本地弹幕设置损坏时恢复（2026-11-29）
+
+- 在 `.77` 原始生产前端分别复现屏蔽词为 `null` 时弹幕消失、速度为字符串时侧栏未渲染。Apple Silicon 从原始 `.77` ZIP 启动并读取含两个异常字段的隔离 SQLite 记录，复现侧栏失败。
+- 播放器读取时按字段恢复弹幕设置。异常的布尔选项、区域、密度和超范围数值回到默认。范围内数值对齐到控件步长。屏蔽词恢复为可用列表，保留有效词与显式空列表。读取保留数据库原值，用户操作后保存有效设置。
+- Apple Silicon 修复构建的 69 个生产前端文件与浏览器构建一致。实际侧栏打开后保留 24 px 字号、37% 播放音量和 1.25 倍播放速度。弹幕速度恢复为 1 倍，新增屏蔽词写入 SQLite 并在重启后可见，SQLite 完整性通过。
+- 生产构建成功，Vitest 155 项、Chromium 和 WebKit 的弹幕及设置回归各 74 项通过，包含从全局设置页读取损坏记录。两种浏览器各通过 1 项苹果 CMS 本机弹幕分集隔离专项，Go 全量与 vet 通过。`.77` 两平台原始产物的 13 项 SHA-256 仍一致。本次修复纳入下一批跨平台验收。证据见主工作区 `build/bin/qa-corrupt-danmaku-settings/`。[BMad](../_bmad-output/plan-e06-corrupt-danmaku-settings.md)

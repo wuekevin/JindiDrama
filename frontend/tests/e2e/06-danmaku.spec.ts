@@ -1,4 +1,27 @@
 import { test, expect } from './fixtures'
+for (const damaged of [{ blocked: null }, { speed: 'fast' }]) {
+  test(`recovers damaged danmaku preferences (${Object.keys(damaged)[0]})`, async ({ page }) => {
+    const raw = JSON.stringify({ danmaku: { ...damaged, fontSize: 24 } })
+    await page.addInitScript(value => {
+      if (!localStorage.getItem('jindi.player.v1')) localStorage.setItem('jindi.player.v1', value)
+    }, raw)
+    await page.goto('/#/settings')
+    await expect(page.getByTestId('s-dm-size')).toHaveValue('24')
+    await expect(page.getByRole('slider', { name: '弹幕速度', exact: true })).toHaveValue('1')
+    await page.goto('/#/watch/d1/32?panel=danmaku&t=192&paused')
+    await expect(page.getByTestId('danmaku-settings')).toBeVisible()
+    await expect(page.getByTestId('dm-size')).toHaveValue('24')
+    await expect(page.getByTestId('danmaku-item').first()).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('jindi.player.v1'))).toBe(raw)
+    await page.getByTestId('kw-add-btn').click()
+    await page.getByRole('textbox', { name: '要屏蔽的关键词' }).fill('恢复测试')
+    await page.getByTestId('kw-confirm').click()
+    await expect(page.getByRole('button', { name: '移除恢复测试' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('button', { name: '移除恢复测试' })).toBeVisible()
+  })
+}
+
 test.describe('06 弹幕设置', () => {
   test.beforeEach(async ({ page }) => { await page.goto('/#/watch/d1/32?panel=danmaku&t=192&paused'); await page.waitForSelector('[data-testid=danmaku-settings]'); await page.evaluate(() => localStorage.removeItem('jindi.player.v1')); await page.reload(); await page.waitForSelector('[data-testid=danmaku-settings]') })
   test('screenshot', async ({ page }) => {
