@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.67`，打包源提交为 `53f0f535b2d21737e4b7053a4f869c66d5904d75`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.72`，打包源提交为 `926d3ce57383c21437d188cd47acf3c1dda952cb`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .72 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、窗口、活动 WAL 回滚及旧资料续看通过 | 主工作区 `build/bin/smoke-20261128.72/` |
 | .67 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 原生启动、回滚及实际播放进度保存通过 | 主工作区 `build/bin/smoke-20261128.67/` |
 | .64 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 原生启动、回滚和 .63 设置读回复验通过 | 主工作区 `build/bin/smoke-20261128.64/` |
 | .63 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 实际窗口、退出和活动 WAL 回滚通过 | 主工作区 `build/bin/smoke-20261128.63/` |
@@ -1321,3 +1322,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 两种引擎都用真实演示文件触发元数据，再注入测试错误。初次加载和两次自动重载后显示错误，手动点击后第四次加载恢复，浏览器视频的播放时间实际推进。Vitest 覆盖重复错误、退避间隔、手动重置及切集时取消已排队重试。
 - Chromium 与 WebKit 全量各通过 431 项，Vitest 129 项、生产构建、类型检查、Go 全量和 vet、Windows x64 生产目标交叉编译通过。WebKit 首轮磁盘空间不足，清理临时副本后从相同前端摘要重新完成。
 - Apple Silicon 原生 WKWebView 使用独立应用标识与受控错误探针，真实读取三次媒体元数据后显示错误。实际点击重试后第四次加载的播放时间推进，正常退出且 SQLite 完整性通过。Windows 和 Intel Mac 当前源码原生验收留到集中批次。主工作区日志位于 `build/bin/qa-demo-retry-budget/`。[BMad](../_bmad-output/plan-e04-demo-retry-budget.md)
+
+## E13 .72 累计双平台本地测试候选（2026-11-28）
+
+- 从完整隔离源码 `926d3ce57383c21437d188cd47acf3c1dda952cb` 构建 `v0.1.0-smoke.20261128.72`。Windows x64 安装器 22.58 MiB，便携程序 32.46 MiB，macOS Universal ZIP 40.97 MiB。安装器及卸载器通过 NSIS 解包校验，安装主程序和便携版一致，WebView2 引导程序与锁定 Wails 版本一致。Mac 的 arm64 和 x86_64 两个切片均以 macOS 13.0 为最低系统。
+- 从三个架构的 Go embed 文件表核对 69 个文件和 5 个目录的完整清单、路径及字节。锁文件重建、两个浏览器各 431 项验收、原生构建前后的实测前端摘要相同。Vitest 129 项、Go 全量和 vet、Node 发行工具 19 项、macOS Python 19 项及发行源码夹具通过。生产 Go 源码、三个成品架构和 npm 生产依赖扫描未报告已知漏洞。
+- 从最终目录独立复算 Windows 7 项和 macOS 6 项 SHA-256，完成原生检查后再次通过。Apple Silicon 从最终 ZIP 启动、正常退出、复制活动 WAL 并验证原库不变。在独立资料目录用 .67.2 的数据库副本启动，实际从第 80 集 12 秒继续，退出后 SQLite 完整性为 ok，旧资料文件摘要保持一致。
+- 实测 Apple Silicon 启动窗口 1448×960，完全位于 1920×960 可用工作区内。原生窗口能调到 1366×768 和 1180×720，小于最低尺寸的请求收敛到 1180×720。首次 macOS 构建因磁盘不足中断，清理旧验证的可重建文件后使用相同源码和前端摘要完成。
+- Windows 产物为未正式签名的测试包，macOS 使用临时签名和独立标识。最新托管候选仍为 .67.2，当前仓库查询到的签名环境、仓库级 Actions secrets 和 Release 均为 0。当前 Windows 和 Intel Mac 原生、正式签名公证、签名版在线升级和真实授权片源待完成。主工作区证据见 `build/bin/qa-release-source-72/`。[GitHub .67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · [BMad](../_bmad-output/plan-e13-local-candidate72-packages.md)
