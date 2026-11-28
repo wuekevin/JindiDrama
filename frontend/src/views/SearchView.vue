@@ -356,7 +356,15 @@ const watchIt = (id: string) => router.push(playbackRoute(id, 1, true))
   <div ref="root" class="search" :class="{ discovery: discoveryTitle }" data-testid="page-search">
     <div class="main">
       <header class="head">
-        <h1 ref="heading" :tabindex="cmsPagination ? -1 : undefined"><Search :size="38" :stroke-width="2.2" /><span class="heading-text"><template v-if="discoveryTitle">{{ discoveryTitle }}</template><template v-else-if="q"><em>“{{ q }}”</em>的搜索结果</template><template v-else>全部短剧</template></span></h1>
+        <h1 ref="heading" :tabindex="cmsPagination ? -1 : undefined">
+          <Search :size="38" :stroke-width="2.2" />
+          <span class="heading-text">
+            <template v-if="discoveryTitle">{{ discoveryTitle }}</template>
+            <template v-else-if="q"><em>“{{ q }}”</em>的搜索结果</template>
+            <template v-else-if="cmsYear">{{ cmsYear }} 年短剧</template>
+            <template v-else>全部短剧</template>
+          </span>
+        </h1>
         <p v-if="state === 'ready' || state === 'empty' && !invalidCMSGenre" class="count" data-testid="result-count">{{ cmsPagination ? '本页共' : '共找到' }} {{ items.length }} 部相关内容</p>
         <p v-if="cmsFallback" class="count" role="status">第 {{ cmsPage }} 页加载失败（{{ cmsFallback.reason }}）。当前显示已加载的第 {{ cmsFallback.page }} 页。</p>
         <p v-if="localResultsOnly" class="count" role="status">主目录暂不可用，已显示本地片库的匹配结果。</p>

@@ -1780,3 +1780,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 生产构建和 166 项 Vitest、Go 全量、vet、Provider 竞态和 Windows x64 交叉编译通过。Apple Silicon 以独立 Wails 构建和本机 HTTPS 合成片源实测组合查询、拒绝错误年份及清除。测试传输通过 Go overlay 指向本机，内嵌 69 个前端文件和生产前端一致。SQLite 完整性为 `ok`。原生夹具首次在窗口就绪前查询辅助功能树，增加就绪等待后通过。
 - 本修改晚于 .81 打包提交，实际授权公网片源与新版本的跨平台成品待验收。
 - 主工作区 `build/bin/qa-cms-search-year/` 保存浏览器、原生请求和窗口截图。[BMad 记录](../_bmad-output/plan-e12-cms-search-year.md)
+
+## E12 苹果 CMS 年份内搜索联想（2026-11-29）
+
+- 已应用年份时，顶部搜索联想与提交使用相同的关键词、年份和完结条件。联想取已校验的片源第一页，不混入本地片库或普通目录。单独更换年份或完结状态都会忽略旧响应。只有实际启用苹果 CMS 且存在年份桥时才启用，只有完结桥存在才传完结参数。清空关键词并提交时返回当前年份第一页，保留完结状态并显示年份标题。
+- 旧前端复现两项失败，包含混入其他年份和无法按年份发出联想请求。修复后 Chromium、WebKit 各通过 52 项搜索与目录回归，166 项 Vitest 和生产构建通过。对照 02 搜索设计稿的顶部对齐关系，在 1448×1086 和 1180×720、220% 缩放下核对联想并点击提交。
+- Apple Silicon 独立 Wails 构建通过本机 HTTPS 夹具验证联想和提交发出相同组合参数，SQLite 完整性为 `ok`。Go 传输测试 overlay 仅把夹具域名指向本机，嵌入的 69 项前端文件与生产构建一致。本修改晚于 .81 打包，Windows、Intel Mac 新成品与授权公网源仍待验收。
+- 主工作区 `build/bin/qa-cms-year-suggestions/` 保存浏览器截图和原生请求证据。[BMad 记录](../_bmad-output/plan-e12-cms-year-suggestions.md)

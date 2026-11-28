@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { loadLicensedCatalog, type LicensedDrama } from '@/bindings'
 import { byId } from '@/mocks/data'
-import { usesDemoCatalog } from '@/mocks/provider'
+import { catalogProviderName } from '@/mocks/provider'
 import { posterSvg } from '@/mocks/posters'
 import type { Drama } from '@/types'
 
@@ -12,10 +12,11 @@ export const useLicensedCatalog = defineStore('licensedCatalog', () => {
   const entries = ref<LicensedDrama[]>([])
   const error = ref('')
   const status = ref<'loading' | 'ready' | 'error'>('loading')
-  const demoCatalog = ref(true)
+  const catalogProvider = ref<string | undefined>('mock')
+  const demoCatalog = computed(() => catalogProvider.value === 'mock')
 
   async function load() {
-    const demo = usesDemoCatalog().catch(() => false)
+    const provider = catalogProviderName().catch(() => undefined)
     try {
       entries.value = (await loadLicensedCatalog()) ?? []
       status.value = 'ready'
@@ -23,7 +24,7 @@ export const useLicensedCatalog = defineStore('licensedCatalog', () => {
       error.value = typeof cause === 'string' ? cause : cause instanceof Error ? cause.message : '无法读取本地片库'
       status.value = 'error'
     } finally {
-      demoCatalog.value = await demo
+      catalogProvider.value = await provider
     }
   }
 
@@ -53,5 +54,5 @@ export const useLicensedCatalog = defineStore('licensedCatalog', () => {
     }
   }
 
-  return { entries, status, error, demoCatalog, load, card, savedCard, searchLocal }
+  return { entries, status, error, demoCatalog, catalogProvider, load, card, savedCard, searchLocal }
 })

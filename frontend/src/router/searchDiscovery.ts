@@ -7,7 +7,11 @@ export function cmsYearFromQuery(query: LocationQuery) {
   return typeof query.year === 'string' && cmsYearPattern.test(query.year) ? query.year : ''
 }
 
-export function searchWithinCMSYear(query: LocationQuery, keyword: string) {
+export function searchWithinCMSYear(query: LocationQuery, keyword: string): {
+  q: string
+  year?: string
+  status?: 'finished' | 'ongoing'
+} {
   const year = cmsYearFromQuery(query)
   if (!year || searchDiscovery(query) || query.cast === '1' || query.kind === '本地片库') return { q: keyword }
   const status = query.status === 'finished' || query.status === 'ongoing' ? query.status : undefined

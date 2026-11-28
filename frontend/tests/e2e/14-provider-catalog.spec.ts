@@ -12,8 +12,8 @@ const collidingDrama = { ...providerDrama, id: 'd1', title: '目录中的另一�
 const prefixedDrama = { ...providerDrama, id: 'local-foreign', title: 'Provider 新剧' }
 const licensed = { ...prefixedDrama, title: '独立本地片库 · 海岛', license: 'QA' }
 
-async function setupProvider(page: Page, authorized: boolean, explicitName = true, rankOnly = false) {
-  await page.addInitScript(({ authorized, explicitName, rankOnly, providerDrama, collidingDrama, prefixedDrama, licensed }) => {
+async function setupProvider(page: Page, authorized: boolean, explicitName = true, rankOnly = false, exposesYearBinding = false) {
+  await page.addInitScript(({ authorized, explicitName, rankOnly, exposesYearBinding, providerDrama, collidingDrama, prefixedDrama, licensed }) => {
     const calls: string[] = []
     Object.assign(window, { providerCatalogCalls: calls, go: { app: { App: {
       StorageReady: async () => false,
@@ -30,6 +30,7 @@ async function setupProvider(page: Page, authorized: boolean, explicitName = tru
         return { todayNew: rankOnly ? [] : [prefixedDrama.id], rankings: { hot: [providerDrama.id, collidingDrama.id], rise: [], new: [] } }
       },
       CatalogSearch: async (query: string) => { calls.push('search:' + query); return [providerDrama, collidingDrama] },
+      ...(exposesYearBinding ? { CatalogYearPage: async () => { calls.push('year'); throw new Error('unexpected CMS binding') } } : {}),
       CatalogPage: async () => { calls.push('page'); throw new Error('unexpected pagination binding') },
       CatalogDrama: async (id: string) => {
         calls.push('detail:' + id)
@@ -44,7 +45,7 @@ async function setupProvider(page: Page, authorized: boolean, explicitName = tru
       },
       ResolvePlayback: async () => { calls.push('resolve'); throw new Error('playback unavailable') },
     } } } })
-  }, { authorized, explicitName, rankOnly, providerDrama, collidingDrama, prefixedDrama, licensed })
+  }, { authorized, explicitName, rankOnly, exposesYearBinding, providerDrama, collidingDrama, prefixedDrama, licensed })
 }
 
 test('ready desktop catalog renders its own ranking, search and detail metadata', async ({ page }, testInfo) => {
@@ -133,6 +134,9 @@ interface CMSPageFixture {
   calls: [string, number][]
   completionCalls: [string, number, string][]
   yearCalls: [string, number, number, string][]
+  suggestionCalls: string[]
+  releaseYearSuggestion?: () => void
+  delayedYearSuggestionResolved?: boolean
   release: () => void
 }
 type CMSWindow = Window & { cmsPageFixture?: CMSPageFixture }
@@ -143,7 +147,7 @@ async function setupCMSPages(page: Page, supportsCompletion = false, supportsYea
       id: 'apple-cms:0123456789abcdef0123456789abcdef:' + id,
       title, summary: '授权片源目录提供的短剧。', tags: ['剧情'], episodeCount: 12, updatedTo: 12,
     })
-    const state: CMSPageFixture = { calls: [], completionCalls: [], yearCalls: [], release: () => {} }
+    const state: CMSPageFixture = { calls: [], completionCalls: [], yearCalls: [], suggestionCalls: [], release: () => {} }
     let failed = false
     let failedFilteredPage = false
     let failedYearPage = false
@@ -154,14 +158,22 @@ async function setupCMSPages(page: Page, supportsCompletion = false, supportsYea
       Home: async () => [row(1, '潮汐来信')],
       HomeFeed: async () => ({ catalogLabel: '片源目录', todayNew: [], rankings: { hot: [], rise: [], new: [] } }),
       LicensedCatalog: async () => [{ ...row(20, '本地海岛短剧'), id: 'local-island', license: 'QA' }],
-      CatalogSearch: async () => [],
+      CatalogSearch: async (keyword: string) => {
+        state.suggestionCalls.push(keyword)
+        return supportsYear ? [row(70, '其他年份的短剧')] : []
+      },
       ...(supportsYear ? { CatalogYearPage: async (keyword: string, page: number, year: number, completion: string) => {
         state.yearCalls.push([keyword, page, year, completion])
+        const delayed = year === 2024 && keyword === '慢联想' && completion === 'finished'
+        if (delayed) {
+          await new Promise<void>((resolve) => { state.releaseYearSuggestion = resolve })
+          state.delayedYearSuggestionResolved = true
+        }
         if (year === 2024 && page === 2 && (!failedYearPage || document.body.dataset.failRestoredYear === '1')) {
           failedYearPage = true
           throw new Error('片源未返回与年份筛选匹配的短剧')
         }
-        return { entries: [row(40 + page, `${year} 年海岛 ${page}`)], page, hasMore: page === 1 }
+        return { entries: [row(40 + page, delayed ? '旧组合的联想' : `${year} 年海岛 ${page}`)], page, hasMore: page === 1 }
       } } : {}),
       ...(supportsCompletion ? { CatalogCompletionPage: async (keyword: string, page: number, completion: string) => {
         state.completionCalls.push([keyword, page, completion])
@@ -285,6 +297,84 @@ test('CMS year history recovers the successful page for the same year after swit
   await expect(notice).toBeVisible()
   await expect(page.getByText('2024 年海岛 1', { exact: true })).toBeVisible()
   await expect(page.getByText('2025 年海岛 1', { exact: true })).toHaveCount(0)
+})
+
+test('CMS year search suggestions and empty submission use the applied scope', async ({ page }, testInfo) => {
+  await setupCMSPages(page, true, true)
+  await page.goto('/#/search?year=2024&status=finished')
+  await expect(page.getByTestId('result-card')).toContainText('2024 年海岛 1')
+  const search = page.getByTestId('search-input')
+  await search.fill('海岛')
+  const suggestion = page.getByRole('option', { name: '2024 年海岛 1' })
+  await expect(suggestion).toBeVisible()
+  await expect(page.getByRole('option', { name: '其他年份的短剧' })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: '本地海岛短剧' })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('cms-year-suggestions-default.png') })
+  if (testInfo.project.name === 'webkit') {
+    await page.setViewportSize({ width: 1180, height: 720 })
+    await page.locator('html').evaluate(html => { html.style.setProperty('--user-zoom', '2.2') })
+    await expect(suggestion).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: testInfo.outputPath('cms-year-suggestions-220.png') })
+  }
+  await suggestion.click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('2024 年海岛 1')
+  await page.getByRole('button', { name: '清除', exact: true }).click()
+  await search.press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('2024 年短剧')
+  await expect(page).toHaveURL(/#\/search\?year=2024&status=finished$/)
+  await expect(page.getByTestId('result-card')).toContainText('2024 年海岛 1')
+  const state = await page.evaluate(() => {
+    const fixture = (window as CMSWindow).cmsPageFixture
+    return fixture && { suggestionCalls: fixture.suggestionCalls, yearCalls: fixture.yearCalls }
+  })
+  expect(state?.suggestionCalls).toEqual([])
+  expect(state?.yearCalls).toEqual([
+    ['', 1, 2024, 'finished'], ['海岛', 1, 2024, 'finished'],
+    ['2024 年海岛 1', 1, 2024, 'finished'], ['', 1, 2024, 'finished'],
+  ])
+})
+
+for (const change of [
+  { label: 'year', year: 2025, status: 'finished' },
+  { label: 'completion', year: 2024, status: 'ongoing' },
+]) test(`CMS year search suggestions discard a late response after changing ${change.label}`, async ({ page }) => {
+  await setupCMSPages(page, true, true)
+  await page.goto('/#/search?year=2024&status=finished')
+  await expect(page.getByTestId('result-card')).toContainText('2024 年海岛 1')
+  await page.getByTestId('search-input').fill('慢联想')
+  await expect.poll(() => page.evaluate(() => !!(window as CMSWindow).cmsPageFixture?.releaseYearSuggestion)).toBe(true)
+  await page.evaluate(({ year, status }) => { window.location.hash = `#/search?year=${year}&status=${status}` }, change)
+  const current = page.getByRole('option', { name: `${change.year} 年海岛 1` })
+  await expect(current).toBeVisible()
+  await page.evaluate(() => (window as CMSWindow).cmsPageFixture?.releaseYearSuggestion?.())
+  await expect.poll(() => page.evaluate(() => (window as CMSWindow).cmsPageFixture?.delayedYearSuggestionResolved)).toBe(true)
+  await expect(page.getByRole('option', { name: '旧组合的联想' })).toHaveCount(0)
+  await expect(current).toBeVisible()
+  expect(await page.evaluate(() => (window as CMSWindow).cmsPageFixture?.yearCalls)).toContainEqual(['慢联想', 1, change.year, change.status])
+})
+
+test('CMS year search suggestions omit completion when only the year bridge exists', async ({ page }) => {
+  await setupCMSPages(page, false, true)
+  await page.goto('/#/search?year=2024&status=finished')
+  await expect(page.getByTestId('result-card')).toContainText('2024 年海岛 1')
+  await page.getByTestId('search-input').fill('海岛')
+  await page.getByRole('option', { name: '2024 年海岛 1' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('2024 年海岛 1')
+  expect(await page.evaluate(() => (window as CMSWindow).cmsPageFixture?.yearCalls)).toEqual([
+    ['', 1, 2024, ''], ['海岛', 1, 2024, ''], ['2024 年海岛 1', 1, 2024, ''],
+  ])
+})
+
+test('other catalogs keep ordinary search suggestions even with a year binding and URL', async ({ page }) => {
+  await setupProvider(page, true, true, false, true)
+  await page.goto(searchRoute('海岛') + '&year=2024')
+  await expect(page.getByTestId('result-card').first()).toContainText(licensed.title)
+  await page.getByTestId('search-input').fill('海')
+  await expect(page.getByRole('option', { name: providerDrama.title })).toBeVisible()
+  await expect(page.getByRole('option', { name: licensed.title })).toBeVisible()
+  const calls = await page.evaluate(() => (window as Window & { providerCatalogCalls?: string[] }).providerCatalogCalls)
+  expect(calls).toContain('search:海')
+  expect(calls).not.toContain('year')
 })
 
 test('CMS search empty actions match the source and keep the keyword when clearing a filter', async ({ page }, testInfo) => {

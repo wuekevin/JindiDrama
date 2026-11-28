@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { closeDesktopWindow, hasCatalogYearPage, hasLicensedLibrary, hideWindowToTray } from '@/bindings'
+import { closeDesktopWindow, hasCatalogCompletionPage, hasCatalogYearPage, hasLicensedLibrary, hideWindowToTray } from '@/bindings'
 import { notifyBeforeWindowHide } from '@/bindings/windowClose'
 import { CLOSE_TO_TRAY, TRAY_UNAVAILABLE_MESSAGE, useAppSettings } from '@/stores/appSettings'
 import { useToastStore } from '@/stores/toast'
@@ -21,10 +21,17 @@ const suggestionsOpen = ref(false)
 const activeSuggestion = ref(-1)
 const suggestions = ref<string[]>([])
 const expanded = computed(() => suggestionsOpen.value && suggestions.value.length > 0)
+const cmsYearScope = computed(() => {
+  if (route.name !== 'search' || catalog.catalogProvider !== 'apple-cms' || !hasCatalogYearPage()) return
+  const { year, status } = searchWithinCMSYear(route.query, '')
+  if (year) return { year: Number(year), status: hasCatalogCompletionPage() ? status : undefined }
+})
 const suggestionId = (index: number) => `topbar-suggestion-${index}`
 watch(() => route.query.q, (v) => { if (route.name === 'search') q.value = String(v ?? '') }, { immediate: true })
-watch([q, focused, suggestionsOpen], async ([text, active, open], [previous], onCleanup) => {
-  if (text !== previous || !active) {
+watch([q, focused, suggestionsOpen, () => cmsYearScope.value?.year, () => cmsYearScope.value?.status], async (
+  [text, active, open, year, status], [previous, , , previousYear, previousStatus], onCleanup,
+) => {
+  if (text !== previous || !active || year !== previousYear || status !== previousStatus) {
     suggestions.value = []
     activeSuggestion.value = -1
   }
@@ -32,10 +39,10 @@ watch([q, focused, suggestionsOpen], async ([text, active, open], [previous], on
   if (!active || !open || !query || suggestions.value.length) return
   let current = true
   onCleanup(() => { current = false })
-  const local = catalog.demoCatalog ? [] : catalog.searchLocal(query).map(({ title }) => title)
+  const local = catalog.demoCatalog || year ? [] : catalog.searchLocal(query).map(({ title }) => title)
   let titles: string[] = []
   try {
-    titles = await catalogSuggestions(query)
+    titles = await catalogSuggestions(query, year ? { year, status } : undefined)
   } catch {
     // 搜索提交仍可用，结果页负责显示错误。
   }
@@ -58,13 +65,14 @@ function searchInput(event: Event) {
 }
 function submit(text = q.value) {
   const query = text.trim()
-  if (!query) return
-  recentSearch.add(query)
+  const scope = cmsYearScope.value
+  if (!query && !scope) return
+  if (query) recentSearch.add(query)
   q.value = query
   closeSuggestions()
-  const filters = route.name === 'search' && !catalog.demoCatalog && hasCatalogYearPage()
-    ? searchWithinCMSYear(route.query, query) : { q: query }
-  router.push({ name: 'search', query: filters })
+  router.push({ name: 'search', query: {
+    q: query || undefined, year: scope ? String(scope.year) : undefined, status: scope?.status,
+  } })
 }
 function searchKey(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -137,7 +145,7 @@ async function win(op: 'min' | 'max' | 'close') {
     </nav>
     <div class="search" :class="{ focus: focused, 'on-dark': focused }" role="search">
       <Search :size="20" />
-      <input v-model="q" data-testid="search-input" placeholder="搜索短剧、主演或题材，如 “契约婚姻”"
+      <input v-model="q" data-testid="search-input" :placeholder="cmsYearScope ? '搜索所选年份的短剧' : '搜索短剧、主演或题材，如 “契约婚姻”'"
         role="combobox" aria-label="搜索" aria-autocomplete="list" :aria-expanded="expanded"
         :aria-controls="expanded ? 'topbar-suggestions' : undefined"
         :aria-activedescendant="expanded && activeSuggestion >= 0 ? suggestionId(activeSuggestion) : undefined"

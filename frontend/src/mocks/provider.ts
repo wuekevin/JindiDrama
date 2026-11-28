@@ -193,7 +193,11 @@ async function queryDesktopCatalog(query: string, demo: boolean) {
   return response ? (await response) ?? [] : undefined
 }
 
-export async function catalogSuggestions(query: string) {
+export async function catalogSuggestions(query: string, scope?: { year: number; status?: 'finished' | 'ongoing' }) {
+  if (scope) {
+    const page = await loadCMSCatalogPage(query, 1, 'normal', scope.status, scope.year)
+    return page.entries.map(({ title }) => title)
+  }
   const results = await queryDesktopCatalog(query, await usesDemoCatalog())
   return results ? results.map(({ title }) => title) : suggestDemoSearch(query)
 }
