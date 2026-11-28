@@ -1266,3 +1266,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 从最终目录复核 Windows 7 项与 macOS 6 项 SHA-256。构建摘要和上一轮各 410 项全量浏览器测试的前端一致，三个二进制架构中逐一核对了 69 个前端文件的路径及完整字节。Vitest 128 项、Go 测试与 vet、Node 发行工具 18 项及 Python 19 项通过。生产源码、生产依赖和三个测试二进制扫描未报告已知漏洞。
 - Apple Silicon 从最终 ZIP 通过原生启动、正常退出、活动 WAL 回滚和 SQLite 完整性。使用同一 ZIP 在独立资料中从暂停的第 80 集 12 秒连按两次右键，退出后保存 23960/24000 毫秒与 99%。原生验收后再次复算归档摘要。主工作区日志位于 `build/bin/qa-release-source-67/`。
 - Windows 安装器、卸载器和便携版没有正式签名，macOS 用独立应用标识和临时签名。当前 GitHub 打包最近成功记录仍为 .52，仓库自托管 runner、签名环境、仓库级 Actions secrets 及 Release 数量均为 0。当前源码 Windows 和 Intel Mac 原生、托管打包、正式签名公证、签名升级与授权片源公网联调待完成。[GitHub .52](https://github.com/wuekevin/JindiDrama/actions/runs/45955369788) · [BMad](../_bmad-output/plan-e13-local-candidate67-packages.md)
+
+## E13 macOS WebKit 回归纳入持续集成和正式打包（2026-11-28）
+
+- macOS 持续集成在原 Chromium 全量后执行 WebKit 全量，使用同一预构建前端。正式打包在现有前端校验步骤中运行两套浏览器，再清理测试生成的截图、校对前端摘要并写入后续步骤使用的验收摘要。Windows 的浏览器选择和两平台的签名、产物及原生验收顺序沿用现有流程。
+- 从工作流提取并在本机执行 macOS 正式打包的实际前端步骤。与 .67 归档同摘要的前端，Chromium 410 项和 WebKit 410 项通过，类型检查和 Vitest 128 项通过。测试后工作区清理完成，摘要随后写入。Actionlint 和 Node 发行工具 18 项通过。
+- 分支模拟覆盖 macOS 执行 WebKit、Windows 跳过 WebKit，以及 WebKit 报错或构建摘要变化时不写入验收摘要。GitHub 仍待运行新工作流，.67 托管验收和正式发布状态见当前发行候选。 主工作区日志位于 `build/bin/qa-webkit-release-gate/`。[BMad](../_bmad-output/plan-e13-macos-webkit-gate.md)

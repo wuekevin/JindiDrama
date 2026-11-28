@@ -109,6 +109,10 @@ jobs:
           npm test
           npx playwright install --with-deps chromium
           npm run test:e2e
+          if [[ "$RUNNER_OS" == 'macOS' ]]; then
+            npx playwright install webkit
+            npm run test:e2e -- --browser=webkit
+          fi
           # The visual tests regenerate tracked screenshots in this disposable checkout.
           git -C .. restore --source=HEAD --worktree -- design/rendered
           changes=$(git -C .. status --porcelain)

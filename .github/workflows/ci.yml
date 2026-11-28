@@ -41,6 +41,14 @@ jobs:
         working-directory: frontend
         env:
           JINDI_E2E_PREBUILT: '1'
+      - name: verify WebKit frontend regressions (macos)
+        if: runner.os == 'macOS'
+        working-directory: frontend
+        env:
+          JINDI_E2E_PREBUILT: '1'
+        run: |
+          npx playwright install webkit
+          npm run test:e2e -- --browser=webkit
       - run: go vet ./... && go test ./...
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - run: wails build -s -m -nosyncgomod -skipbindings
