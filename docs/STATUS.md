@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.81`，打包源提交为 `a2fecc522583e0c753c83134247d49e21ce7e379`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.82`，打包源提交为 `19ad5aad6a7779f82d412396822997619f8fa24b`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .82 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 451 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-82/packages/` |
 | .81 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 443 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-81/packages/` |
 | .80 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 442 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-80/packages/` |
 | .79 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 439 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-79/packages/` |
@@ -1795,3 +1796,15 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 类型和生产构建、166 项 Vitest、Go 全量、vet、CMS 竞态及 Windows x64 交叉编译通过。Apple Silicon 的独立 Wails 构建通过本机 HTTPS 验证详情年份和同年第一页请求。测试传输仅以 Go overlay 指向本机，内嵌的 69 个生产前端文件一致，SQLite 完整性为 `ok`。
 - 本修改晚于 .81 打包。授权公网片源及包含本修改的跨平台成品待验收。
 - 主工作区 `build/bin/qa-cms-detail-year/` 保存截图、浏览器和原生请求日志。[BMad 记录](../_bmad-output/plan-e12-cms-detail-year.md)
+
+## E13 .82 累计测试包与本机验收（2026-11-29）
+
+- 从隔离发行提交 `19ad5aad6a7779f82d412396822997619f8fa24b` 构建 `v0.1.0-smoke.20261129.82`。这批包含苹果 CMS 年份筛选、筛选内搜索联想与详情页同年浏览。本地测试引用为 `codex/smoke-20261129-82`。
+- 开源项目参考范围已按现有 Go 实现核对。hongguo-drama 的苹果 CMS 自定义源对应搜索分页、详情与分集线路，应用直接请求配置的片源地址。hongguo-open-player 可参考近期搜索、选集和本地续播，应用已有这些能力。红果的匿名设备协议和加密媒体处理仍受项目的正式授权门槛约束。[hongguo-drama 自定义源](https://github.com/jackotom/hongguo-drama/blob/6816bf56f6cc692158a031724e961376a0b9cdc7/src/native/custom-source.js) · [hongguo-open-player 功能说明](https://github.com/zfdang/hongguo-open-player/blob/e3a0017c6a8aadef416e7071a846fa4f75c399a1/README.md)
+- Windows x64 安装版 22.59 MiB、便携版 32.49 MiB，macOS Universal ZIP 41.00 MiB。安装器内的主程序与便携版逐字节一致，WebView2 引导程序与锁定的 Wails 模块一致。macOS ZIP 含 arm64 和 x86_64，两个切片的最低系统版本均为 macOS 13.0。Windows 7 项和 macOS 6 项分别用项目工具和系统 SHA-256 复验。
+- 打包与两套浏览器使用相同提交和生产前端，摘要为 `c4edd8a1863f4b20ae232b9345b7e3726df014a4c764d5782bcc5e0d0eb16832`。Windows x64 和 macOS 两个切片各核对 69 个内嵌文件。构建前后的 Go 模块和前端锁文件一致。
+- Chromium 和 WebKit 各通过相同的 451 项端到端用例，按路径与名称对照，无跳过或重试。两套测试前后的生产前端摘要一致。浏览器通过模拟绑定覆盖年份交互。此前三条 E12 记录的原生 HTTPS 夹具使用各自的独立构建。当前 .82 原始 ZIP 的原生验收覆盖启动、回滚与续看，实际公网年份查询与播放仍待联调。
+- Apple Silicon 从原始 ZIP 启动、退出，活动 WAL 回滚保留已提交记录，原始 SQLite 摘要一致。使用 .67.2 资料副本从第 80 集 12 秒续看。macOS 正式签名验收入口在启动前拒绝该临时签名归档。Windows 安装器、便携程序与卸载器无 Authenticode 签名。
+- Go 全量、vet、竞态及模块校验通过。166 项 Vitest、26 项 Node 发行脚本测试、32 项 macOS Python 测试、PowerShell 签名夹具和 actionlint 通过。Go 开发及生产源码、三架构二进制和 npm 完整及生产依赖审计未报告已知漏洞。合成 PFX 测试使用 macOS 夹具专用密钥模式。
+- .82 的 Windows 原生安装和 WebView2、Intel Mac 原生运行、GitHub 打包及 CI、正式签名与公证、正式下载与签名版在线升级、授权公网片源联调待验收。查询时签名环境与 Release 数量均为 0。最近通过 GitHub 三架构验收的仍是 [.67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113)。
+- 主工作区 `build/bin/qa-release-source-82/packages/windows/` 和 `build/bin/qa-release-source-82/packages/macos/` 各含 `SHA256SUMS.txt`。浏览器、原生、签名边界及 SHA-256 证据在主工作区 `build/bin/qa-release-source-82/`。[BMad 记录](../_bmad-output/plan-e13-local-candidate82-packages.md)
