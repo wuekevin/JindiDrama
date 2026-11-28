@@ -1456,3 +1456,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 正式草稿、公开发行校验和公开下载复验均核对同轮交付任务的四个步骤，依次下载 Windows 与 macOS 产物、组装交付包并上传。保存记录和现场记录均须符合要求。步骤缺失、失败、跳过、重名或顺序不符时拒绝验收。公开下载在校验通过前不会请求附件。[BMad](../_bmad-output/plan-e13-release-handoff-steps.md)
 - Node 22 与 Node 26 各通过 20 项发行测试。工作流静态和步骤配置检查通过。重新校验了 GitHub .67.2 的两份原始烟测 ZIP 和包内 13 项 SHA-256。本轮正式交付验证使用离线 GitHub 夹具，实际签名和托管正式发行仍待完成。
+
+## E13 检查更新的缺省限流等待（2026-11-28）
+
+- 桌面更新检查识别到 GitHub 限流时，如果响应没有有效的未来重试时间，稳定和预发布频道共用一分钟等待。有效的服务端截止时间优先，普通 HTTP 错误继续使用现有提示。[GitHub 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) · [BMad](../_bmad-output/plan-e13-update-default-rate-window.md)
+- Go 全量、vet、App 和更新模块竞态通过。Chromium 和 WebKit 的设置专项各通过 2 项。Apple Silicon 隔离构建使用相同的 69 个前端文件，并仅替换检查更新的 HTTP 目标。收到没有重试时间的 429 后，切换频道并检查时未发出新请求，61.53 秒后再次操作成功发出请求并恢复正常。正常退出后预发布选择已保存，SQLite 完整性为 `ok`。
+- 本轮只读查询确认 GitHub 尚无正式签名所用的两个环境、仓库级 Actions secrets 或 Release。当前候选的 GitHub 成品验收、正式签名及公证、签名版在线升级仍待完成。

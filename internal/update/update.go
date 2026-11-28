@@ -266,7 +266,8 @@ func checkRetryAt(headers http.Header, now time.Time) time.Time {
 	if deadline.After(now) {
 		return deadline
 	}
-	return time.Time{}
+	// GitHub recommends waiting at least a minute without a usable deadline.
+	return now.Add(time.Minute)
 }
 
 // Compare compares full SemVer versions with or without the conventional v prefix.

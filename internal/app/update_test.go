@@ -49,6 +49,12 @@ func TestOpenReleasePageRequiresLatestVerifiedCheck(t *testing.T) {
 }
 
 func TestUpdateRateLimitBlocksChecksAcrossChannels(t *testing.T) {
+	t.Run("explicit retry delay", func(t *testing.T) { verifyUpdateRateLimitAcrossChannels(t, "60") })
+	t.Run("missing retry delay", func(t *testing.T) { verifyUpdateRateLimitAcrossChannels(t, "") })
+}
+
+func verifyUpdateRateLimitAcrossChannels(t *testing.T, retryAfter string) {
+	t.Helper()
 	a := New()
 	var err error
 	a.store, err = sqlite.Open(filepath.Join(t.TempDir(), "settings.db"))
@@ -67,7 +73,9 @@ func TestUpdateRateLimitBlocksChecksAcrossChannels(t *testing.T) {
 			_, _ = w.Write([]byte(`[` + stableReleaseFixture + `]`))
 			return
 		}
-		w.Header().Set("Retry-After", "60")
+		if retryAfter != "" {
+			w.Header().Set("Retry-After", retryAfter)
+		}
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer server.Close()
