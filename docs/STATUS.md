@@ -1808,3 +1808,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Go 全量、vet、竞态及模块校验通过。166 项 Vitest、26 项 Node 发行脚本测试、32 项 macOS Python 测试、PowerShell 签名夹具和 actionlint 通过。Go 开发及生产源码、三架构二进制和 npm 完整及生产依赖审计未报告已知漏洞。合成 PFX 测试使用 macOS 夹具专用密钥模式。
 - .82 的 Windows 原生安装和 WebView2、Intel Mac 原生运行、GitHub 打包及 CI、正式签名与公证、正式下载与签名版在线升级、授权公网片源联调待验收。查询时签名环境与 Release 数量均为 0。最近通过 GitHub 三架构验收的仍是 [.67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113)。
 - 主工作区 `build/bin/qa-release-source-82/packages/windows/` 和 `build/bin/qa-release-source-82/packages/macos/` 各含 `SHA256SUMS.txt`。浏览器、原生、签名边界及 SHA-256 证据在主工作区 `build/bin/qa-release-source-82/`。[BMad 记录](../_bmad-output/plan-e13-local-candidate82-packages.md)
+
+## E13 .82 苹果 CMS 原生验收补充（2026-11-29）
+
+- 从原始 macOS ZIP 解包，在 Apple Silicon 使用不可解析的测试片源验证错误分支。搜索、应用年份和重试后，页面保留对应筛选并提示「苹果 CMS 目录暂不可用」。应用年份与重试均触发新的主机名解析，三处错误状态均未显示结果计数、详情或播放入口。成品可正常退出，SQLite 完整性为 `ok`。原始归档六项 SHA-256 前后一致。
+- 对成功路径，使用 .82 发行提交 `19ad5aad6a7779f82d412396822997619f8fa24b` 重建隔离 Apple Silicon Wails 测试应用。通过 Go overlay 将指定夹具域名的目录请求送到本机 HTTPS。与原包 arm64 切片逐路径比对 69 个内嵌前端文件，内容一致。原生窗口与 Go Provider 实测关键词、年份和完结状态组合，拒绝年份不匹配的页面，清除年份保留其他筛选。用方向键选中联想后提交剧名，联想和提交请求均带相同年份和完结条件。详情读取剧集 ID，年份入口请求对应年份的第一页。三次独立资料库完整性均为 `ok`。
+- 成品的原生测试覆盖片源不可用与重试。成功路径的原生测试使用本机夹具。授权公网片源、正式签名成品及 Windows 和 Intel Mac 的当前批次验收仍待完成。
+- 主工作区 `build/bin/qa-archive82-cms/` 保存成品错误和重试、归档 SHA-256、内嵌文件对照及三组 HTTPS 请求。[BMad 记录](../_bmad-output/plan-e13-archive82-cms-native.md)
