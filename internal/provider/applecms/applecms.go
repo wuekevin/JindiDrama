@@ -107,12 +107,21 @@ var _ provider.VideoProvider = (*Provider)(nil)
 // supplied by the app's catalog transport.
 func New(endpoint url.URL, client *http.Client, media func(string) (provider.MediaSource, bool)) *Provider {
 	query := endpoint.Query()
-	for _, key := range []string{"ac", "at", "pg", "t", "wd", "ids"} {
-		query.Del(key)
+	for name := range query {
+		if catalogOwnsQueryKey(name) {
+			query.Del(name)
+		}
 	}
 	endpoint.RawQuery = query.Encode()
 	endpoint.ForceQuery = false
+	// Keep the prior ID fingerprint for saved bookmarks on the same endpoint.
 	fingerprint := sha256.Sum256([]byte(endpoint.String()))
+	for name := range query {
+		if catalogOwnsQueryKey(catalogPHPQueryName(name)) {
+			query.Del(name)
+		}
+	}
+	endpoint.RawQuery = query.Encode()
 	return &Provider{
 		endpoint: endpoint,
 		idPrefix: fmt.Sprintf("apple-cms:%x:", fingerprint[:16]),
@@ -427,17 +436,29 @@ func singleFixedCatalogValue(configured url.Values, key string) string {
 		if name == key {
 			continue
 		}
-		// PHP ignores leading spaces and can register a bracket-form or
-		// NUL-terminated key under the same variable name.
-		name = strings.TrimLeft(name, " ")
-		if boundary := strings.IndexAny(name, "[\x00"); boundary >= 0 {
-			name = name[:boundary]
-		}
-		if name == key {
+		if catalogPHPQueryName(name) == key {
 			return ""
 		}
 	}
 	return values[0]
+}
+
+func catalogOwnsQueryKey(name string) bool {
+	switch name {
+	case "ac", "at", "pg", "t", "wd", "ids":
+		return true
+	default:
+		return false
+	}
+}
+
+// PHP can use the base name before checking whether bracket access is valid.
+func catalogPHPQueryName(name string) string {
+	name = strings.TrimLeft(name, " ")
+	if boundary := strings.IndexAny(name, "[\x00"); boundary >= 0 {
+		return name[:boundary]
+	}
+	return name
 }
 
 func (p *Provider) Drama(ctx context.Context, id string) (provider.Drama, error) {

@@ -1822,3 +1822,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Go 回归用例复现此前的误请求和错误提示，修复后覆盖年份、两种完结状态、组合条件、页码与空数组。相容参数、范围、重复键和 PHP 同名参数仍按原值发送。上游真实返回不匹配时依旧进入错误分支。Go 全量、vet、App 与 Provider 竞态、Windows x64 交叉编译通过。
 - Apple Silicon Wails 使用隔离 HTTPS 夹具，验证互斥年份和连载状态均显示 0 条且没有请求。重选冲突条件仍显示空态。清除冲突或切换到相容条件后恢复结果，固定参数逐项一致。69 个内嵌前端文件与 .82 原包逐项一致，SQLite 完整性为 `ok`。本修复晚于 .82 打包，当前批次的跨平台成品和授权公网片源待验收。
 - 主工作区 `build/bin/qa-cms-fixed-filters/` 保存复现、回归、原生空态和 HTTPS 请求。[BMad 记录](../_bmad-output/plan-e12-cms-fixed-filters.md)
+
+## E12 苹果 CMS 保留参数别名（2026-11-29）
+
+- 苹果 CMS 的请求动作、输出格式、页码、分类、关键词和剧目 ID 由应用生成。已复现启动地址中的 PHP 数组等同名写法仍被转发，可能改变 Go 查询在上游解析后的含义。修复会从请求地址移除这六个保留键的同名写法。范围、访问参数及其他普通配置查询按原值转发。同一配置继续使用之前的片源指纹，旧收藏和历史 ID 仍由对应 Provider 识别。[PHP 参数名解析](https://github.com/php/php-src/blob/PHP-8.3/main/php_variables.c#L119-L140)
+- Go 测试核对首页、搜索、分类清单、分类分页和详情的实际请求，覆盖数组、缺少右括号的键、前导空格、NUL 以及与保留键无关的参数。由旧指纹计算的剧目 ID 可以正常读取详情。Go 全量、vet、Provider 与 App 竞态、Windows x64 交叉编译通过。
+- Apple Silicon 隔离 Wails 和本机 HTTPS 验证搜索、分类选择、详情，保留的运营参数逐项匹配。与 .82 原包核对 69 个前端文件一致。SQLite 完整性为 `ok`。这项修改晚于 .82，跨平台成品与授权公网片源仍待验收。
+- 主工作区 `build/bin/qa-cms-query-aliases/` 保存复现、Go 回归和原生请求。[BMad 记录](../_bmad-output/plan-e12-cms-query-aliases.md)

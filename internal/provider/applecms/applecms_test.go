@@ -2,6 +2,7 @@ package applecms
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -159,6 +160,67 @@ func TestCatalogPreservesIDsAndPositionsAcrossRoutes(t *testing.T) {
 	changed := fixtureProvider(t, server.URL+"/vod?token=changed", server.Client())
 	if _, err = changed.Drama(t.Context(), drama.ID); !errors.Is(err, provider.ErrNotFound) || requests.Load() != 6 {
 		t.Fatalf("ID crossed source boundary: %v, %d requests", err, requests.Load())
+	}
+}
+
+func TestCatalogKeepsApplicationQueryParametersAuthoritative(t *testing.T) {
+	operator := url.Values{"year": {"2020-2024"}, "token": {"fixture"}, "metadata[]": {"kept"}, "metadata[unfinished": {"kept"}, "ids-extra[]": {"kept"}}
+	legacy := url.Values{
+		"ac[]": {"list"}, "at[0]": {"xml"}, "pg[]": {"99"}, " t": {"6"},
+		"t[]": {"9"}, "wd[term]": {"injected"}, "ids\x00suffix": {"99"}, "ids[]": {"99"},
+		"ids[unfinished": {"99"},
+	}
+	for key, values := range operator {
+		legacy[key] = values
+	}
+	steps := []url.Values{
+		{"ac": {"detail"}, "pg": {"1"}},
+		{"ac": {"detail"}, "pg": {"1"}, "wd": {"海岛"}},
+		{"ac": {"list"}, "pg": {"1"}},
+		{"ac": {"detail"}, "pg": {"2"}, "t": {"7"}},
+		{"ac": {"detail"}, "ids": {"42"}},
+	}
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		step := int(calls.Add(1)) - 1
+		if step >= len(steps) {
+			t.Errorf("unexpected additional request %d", step+1)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
+		}
+		want := steps[step]
+		want.Set("at", "json")
+		for key, values := range operator {
+			want[key] = values
+		}
+		if got := r.URL.RawQuery; got != want.Encode() {
+			t.Errorf("request %d query = %q, want %q", step+1, got, want.Encode())
+		}
+		page := want.Get("pg")
+		if page == "" {
+			page = "1"
+		}
+		_, _ = fmt.Fprintf(w, `{"code":1,"page":%s,"class":[{"type_id":7,"type_name":"剧情"}],"list":[{"vod_id":42,"vod_name":"海岛","type_id":7}]}`, page)
+	}))
+	t.Cleanup(server.Close)
+	legacyURL := server.URL + "/vod?" + legacy.Encode()
+	fingerprint := sha256.Sum256([]byte(legacyURL))
+	legacyID := fmt.Sprintf("apple-cms:%x:42", fingerprint[:16])
+	p := fixtureProvider(t, legacyURL+"&ac=old&t=old", server.Client())
+	if home, err := p.Home(t.Context()); err != nil || len(home) != 1 || home[0].ID != legacyID {
+		t.Fatalf("legacy identifier changed: home=%+v, error=%v, want %s", home, err, legacyID)
+	}
+	if _, err := p.Search(t.Context(), "海岛"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.CatalogGenres(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.CatalogGenrePage(t.Context(), "7", 2); err != nil {
+		t.Fatal(err)
+	}
+	if drama, err := p.Drama(t.Context(), legacyID); err != nil || drama.ID != legacyID || calls.Load() != int32(len(steps)) {
+		t.Fatalf("legacy detail=%+v error=%v requests=%d", drama, err, calls.Load())
 	}
 }
 
