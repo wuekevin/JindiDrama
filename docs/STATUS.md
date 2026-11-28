@@ -1493,3 +1493,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 从原始安装包和 Universal ZIP 重新解出 Windows x64、macOS arm64 和 x86_64 程序，各自的 69 个内嵌前端文件与生产构建逐字节一致。12 个演示视频与发行源码一致，逐帧亮度与 `testsrc2` 参考图案吻合。抽样的音轨与登记的 330、440、550 Hz 正弦音吻合。演示海报由应用生成，授权片源仍单独联调。[演示媒体来源](../frontend/public/demo/README.md)
 - 从成品读取 Go 构建元数据，Windows 33 个和 macOS 每架构 26 个链接模块的版本与随包清单一致，并逐项核对原许可文本。两平台的八项前端许可、Go 标准库许可和专利声明均匹配，随包隐私说明与仓库源文件一致。
 - Windows 安装包的两个 NSIS 插件与 NSIS 3.13 原文件一致，压缩方式为 Deflate，随包 WebView2 引导程序与 Wails 2.17.1 依赖中的文件一致。Windows 与 macOS 的 13 项 SHA-256 再次复验通过。[NSIS 许可](https://nsis.sourceforge.io/License) · [Microsoft WebView2 分发文档](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
+
+## E13 Apple Silicon 从 .67.2 到 .75 的本地升级演练（2026-11-28）
+
+- 用 .67.2 的原始构建提交与同一份前端制作隔离桌面。测试构建只替换发布查询、附件下载地址和保存对话框的默认目录。预发布夹具中的附件为原始 .75 通用 ZIP。实测取消保存没有发起下载，错误 SHA-256 下载未留下文件；刷新正确摘要后，旧版保存 42,975,173 字节，SHA-256 匹配清单，并带系统隔离标记。
+- 旧版退出后将下载的 .75 解包替换隔离应用，校验签名结构和可执行文件摘要，再用同一个隔离资料目录启动。新版实际显示两条收藏、第 80 集观看记录及预发布设置。两次运行后收藏、历史、搜索记录、评论、弹幕及设置均通过 SQLite 逐项对照，原始 .67.2 资料摘要未变，完整性为 `ok`。Windows 和 macOS 的 13 项 SHA-256 再次通过。
+- 本次使用 Apple Silicon、本机发布夹具及测试签名包。真实签名版的公开发现、下载安装和跨平台原生验收仍待完成。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
