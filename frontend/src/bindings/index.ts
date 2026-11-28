@@ -104,7 +104,7 @@ interface GoApp {
   CatalogPage?(query: string, page: number): Promise<CatalogPage>
   CatalogGenres?(): Promise<CatalogGenre[]>
   CatalogGenrePage?(genre: string, page: number): Promise<CatalogPage>
-  CatalogDetail?(id: string): Promise<{ drama: CatalogDrama; episodes: Episode[]; genreId?: string; cast?: string[]; directors?: string[] }>
+  CatalogDetail?(id: string): Promise<{ drama: CatalogDrama; episodes: Episode[]; genreId?: string; cast?: string[]; directors?: string[]; completion?: 'finished' | 'ongoing' }>
   CatalogDrama?(id: string): Promise<CatalogDrama>
   CatalogEpisodes?(id: string): Promise<Episode[]>
   CatalogPlayback?(id: string, episode: number): Promise<PlaybackTicket>

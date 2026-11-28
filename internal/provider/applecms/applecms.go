@@ -71,11 +71,12 @@ type CatalogPage struct {
 }
 
 type CatalogDetail struct {
-	Drama     provider.Drama     `json:"drama"`
-	Episodes  []provider.Episode `json:"episodes"`
-	GenreID   string             `json:"genreId,omitempty"`
-	Cast      []string           `json:"cast,omitempty"`
-	Directors []string           `json:"directors,omitempty"`
+	Drama      provider.Drama     `json:"drama"`
+	Episodes   []provider.Episode `json:"episodes"`
+	GenreID    string             `json:"genreId,omitempty"`
+	Cast       []string           `json:"cast,omitempty"`
+	Directors  []string           `json:"directors,omitempty"`
+	Completion string             `json:"completion,omitempty"`
 }
 
 type CatalogGenre struct {
@@ -374,9 +375,16 @@ func (p *Provider) CatalogDetail(ctx context.Context, id string) (CatalogDetail,
 			ID: episodeID(id, index), DramaID: id, Index: index, Available: len(sources[index]) > 0,
 		})
 	}
+	var completion string
+	switch strings.TrimSpace(scalar(raw.IsEnd).text()) {
+	case "0":
+		completion = "ongoing"
+	case "1":
+		completion = "finished"
+	}
 	return CatalogDetail{
 		Drama: drama, Episodes: episodes, GenreID: genreID(scalar(raw.TypeID).text()),
-		Cast: creditNames(raw.Actor), Directors: creditNames(raw.Director),
+		Cast: creditNames(raw.Actor), Directors: creditNames(raw.Director), Completion: completion,
 	}, nil
 }
 
@@ -487,6 +495,7 @@ type record struct {
 	ID           json.RawMessage `json:"vod_id"`
 	TypeID       json.RawMessage `json:"type_id"`
 	Status       json.RawMessage `json:"vod_status"`
+	IsEnd        json.RawMessage `json:"vod_isend"`
 	Name         string          `json:"vod_name"`
 	Picture      json.RawMessage `json:"vod_pic"`
 	Category     string          `json:"type_name"`

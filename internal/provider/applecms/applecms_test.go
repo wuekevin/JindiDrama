@@ -2,6 +2,7 @@ package applecms
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -157,6 +158,57 @@ func TestCatalogPreservesIDsAndPositionsAcrossRoutes(t *testing.T) {
 	changed := fixtureProvider(t, server.URL+"/vod?token=changed", server.Client())
 	if _, err = changed.Drama(t.Context(), drama.ID); !errors.Is(err, provider.ErrNotFound) || requests.Load() != 6 {
 		t.Fatalf("ID crossed source boundary: %v, %d requests", err, requests.Load())
+	}
+}
+
+func TestCatalogDetailProjectsExplicitCompletion(t *testing.T) {
+	for _, test := range []struct {
+		name, field, want string
+	}{
+		{"numeric zero", `,"vod_isend":0`, "ongoing"},
+		{"numeric one", `,"vod_isend":1`, "finished"},
+		{"string zero", `,"vod_isend":"0"`, "ongoing"},
+		{"string one", `,"vod_isend":"1"`, "finished"},
+		{"padded string", `,"vod_isend":" 1 "`, "finished"},
+		{"missing", "", ""},
+		{"null", `,"vod_isend":null`, ""},
+		{"empty string", `,"vod_isend":""`, ""},
+		{"blank string", `,"vod_isend":"  "`, ""},
+		{"unexpected string", `,"vod_isend":"finished"`, ""},
+		{"unexpected number", `,"vod_isend":2`, ""},
+		{"unexpected numeric spelling", `,"vod_isend":1.0`, ""},
+		{"unexpected boolean", `,"vod_isend":false`, ""},
+		{"unexpected object", `,"vod_isend":{"isEnd":1}`, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("ids") != "42" {
+					t.Errorf("unexpected query: %s", r.URL.RawQuery)
+				}
+				_, _ = fmt.Fprintf(w, `{"code":1,"list":[{"vod_id":42,"vod_name":"样片","vod_play_url":"1$https://media.example.test/one.mp4"%s}]}`, test.field)
+			}))
+			t.Cleanup(server.Close)
+			p := fixtureProvider(t, server.URL, server.Client())
+			detail, err := p.CatalogDetail(t.Context(), p.idPrefix+"42")
+			if err != nil || len(detail.Episodes) != 1 || !detail.Episodes[0].Available {
+				t.Fatalf("expected playable detail: %+v, %v", detail, err)
+			}
+			encoded, err := json.Marshal(detail)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var bridge map[string]json.RawMessage
+			if err := json.Unmarshal(encoded, &bridge); err != nil {
+				t.Fatal(err)
+			}
+			if want := test.want; want == "" {
+				if _, exists := bridge["completion"]; exists {
+					t.Fatalf("unknown completion reached the bridge: %s", encoded)
+				}
+			} else if string(bridge["completion"]) != fmt.Sprintf("%q", want) {
+				t.Fatalf("completion %s, want %q", bridge["completion"], want)
+			}
+		})
 	}
 }
 

@@ -1660,3 +1660,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Apple Silicon 使用隔离的 Wails 构建、合成 HTTPS 片源和自制短片，实际保存片源、重启、搜索、打开详情并播放标签为「第　5话」的第 5 集。退出后数据库保存 约 3 秒的断点，SQLite 完整性为 `ok`。清除片源并重启后恢复演示目录，未再请求片源。69 个内嵌前端文件与 .78 原归档一致。本次修复在 .78 打包提交之后，实际授权公网联调仍待验收。
 
 证据保存在主工作区 `build/bin/qa-cms-episode-labels/`。[BMad 记录](../_bmad-output/plan-e12-cms-episode-labels.md)
+
+## E12 苹果 CMS 详情完结状态（2026-11-29）
+
+- 短剧详情读取上游 `vod_isend`。数字或字符串 1 显示「已完结」，0 显示「连载中」。字段缺失或无效时仅保留原来的集数信息。上架状态、观看权限和选集使用原有校验。[苹果 CMS 字段定义](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L59-L63) · [详情字段投影](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L126-L140)
+- 旧版浏览器测试复现明确完结的剧目只显示集数。修复后，Chromium 和 WebKit 各 4 项详情专项通过，覆盖切换剧目、未知状态、演员信息、选集、收藏和播放入口。1448×1086 默认及 1280×860、220% 缩放的状态行均可读。
+- 前端生产构建、类型检查、166 项 Vitest、Go 全量、vet、苹果 CMS 竞态测试通过。Apple Silicon 用隔离 HTTPS 夹具通过真实 Wails 桥显示「已完结」，播放第 5 集并保存进度。实际授权公网源与新提交的跨平台安装包待验收。
+
+证据保存在主工作区 `build/bin/qa-cms-detail-completion/`。[BMad 记录](../_bmad-output/plan-e12-cms-detail-completion.md)

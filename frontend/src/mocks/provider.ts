@@ -250,6 +250,8 @@ export async function getDetail(id: string, mode: 'normal'|'error' = 'normal', c
       const genre = metadata?.genreId
       const credits = metadata?.cast?.length || metadata?.directors?.length
         ? { cast: metadata.cast, directors: metadata.directors } : undefined
+      const schedule = metadata?.completion === 'finished' ? '已完结'
+        : metadata?.completion === 'ongoing' ? '连载中' : undefined
       return {
         drama, episodes: (episodes ?? []).filter(({ dramaId, index }) =>
           dramaId === id && Number.isInteger(index) && index > 0 && index <= drama.episodeCount,
@@ -258,7 +260,7 @@ export async function getDetail(id: string, mode: 'normal'|'error' = 'normal', c
         appleCMS,
         catalogGenreID: typeof genre === 'string' && /^[1-9][0-9]{0,29}$/.test(genre) ? genre : undefined,
         catalogCredits: credits,
-        cast: [], long: record.summary, seasons: [], highlights: [],
+        cast: [], schedule, long: record.summary, seasons: [], highlights: [],
       }
     } catch (error) {
       if (providerNotFound(error)) return null
