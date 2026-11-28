@@ -1712,3 +1712,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Windows CI 已加入有效、错误密码、无关联私钥、双签名证书及一把关联私钥带公开证书链的合成夹具。用 macOS 临时钥匙串验证同一批合成 PFX 的结果与输出约束。Windows 临时密钥模式的有效 PFX 读取及实际签名和验签仍待 Windows 工作流验收。[Microsoft 跨平台 PKCS#12 支持](https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography)
 
 证据保存在主工作区 `build/bin/qa-windows-pfx-preflight/`。[BMad 记录](../_bmad-output/plan-e13-windows-pfx-preflight.md)
+
+## E13 macOS 正式签名身份预检（2026-11-29）
+
+- 正式 macOS 打包在前端构建前用私有临时钥匙串导入 P12，在隔离目录签署一次性探针，验证指定签名标识、私钥可用、Developer ID Application 证书链和 Apple Team ID。探针省略时间戳。预检和公证前的签名验证使用相同证书条件，成品签名、公证及最终验签仍按原流程执行。[Apple 代码签名证书说明](https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates)
+- 原版基础预检接受了 Base64 格式正确的损坏数据。通过 macOS 系统工具和提取出的工作流步骤复验损坏 P12、错误密码、无私钥、缺少签名身份和失效团队格式。均终止且未输出输入凭据。临时目录为空，系统钥匙串列表保持一致。一次性探针的 ad-hoc 签名可被本机验证，但被 Developer ID 条件拒绝。
+- 取消预检时直接向脚本传递信号。夹具复现导入中断遗留钥匙串侧文件，修复后先删除钥匙串登记，再清除自己创建的整个临时目录。29 项 Python macOS 夹具、26 项 Node 发行测试、工作流静态检查和发行源码专项均通过。有效 Developer ID 通过路径已用命令夹具核对，实际正式签名和 Apple 公证仍待真实凭据验收。[GitHub Actions 取消机制](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation)
+
+证据保存在主工作区 `build/bin/qa-macos-signing-preflight/`。[BMad 记录](../_bmad-output/plan-e13-macos-signing-preflight.md)

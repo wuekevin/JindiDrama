@@ -61,6 +61,7 @@ jobs:
           go run ./cmd/validate-package-version "$PACKAGE_VERSION"
       - name: validate macOS release credentials
         if: runner.os == 'macOS' && inputs.mode == 'release'
+        shell: bash
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -68,7 +69,9 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-        run: node scripts/validate-release-credentials.mjs macos
+        run: |
+          node scripts/validate-release-credentials.mjs macos
+          exec bash scripts/sign-macos-release.sh preflight
       - name: validate Windows release credentials
         if: runner.os == 'Windows' && inputs.mode == 'release'
         shell: pwsh

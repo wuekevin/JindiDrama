@@ -89,6 +89,8 @@ test('keeps the release checkout clean through verification before stamping the 
   assert.ok(validate >= 0 && validate < frontend, 'package versions must be validated before building')
   const windowsPreflight = workflow.indexOf('& ./scripts/validate-windows-release-pfx.ps1')
   assert.ok(windowsPreflight > validate && windowsPreflight < frontend, 'Windows PFX preflight must precede the builds')
+  const macosPreflight = workflow.indexOf('exec bash scripts/sign-macos-release.sh preflight')
+  assert.ok(macosPreflight > validate && macosPreflight < frontend, 'macOS signing preflight must precede the builds')
   const stepStart = workflow.indexOf('- name: validate Windows release credentials')
   assert.ok(stepStart >= 0 && stepStart < windowsPreflight)
   const preflight = workflow.slice(stepStart, frontend)

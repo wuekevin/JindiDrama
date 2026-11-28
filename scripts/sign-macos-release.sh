@@ -2,36 +2,42 @@
 set -euo pipefail
 umask 077
 
-if [[ $# -ne 2 || ! -d ${2:-} ]]; then
-  echo "Usage: $0 {sign|notarize} path/to/application.app" >&2
+operation=${1:-}
+app=${2:-}
+if [[ $operation == preflight && $# -ne 1 ]] ||
+   [[ $operation != preflight && ( $# -ne 2 || ! -d $app ) ]]; then
+  echo "Usage: $0 preflight | {sign|notarize} path/to/application.app" >&2
   exit 2
 fi
 
-case "$1" in
-  sign)
+case "$operation" in
+  preflight|sign)
     certificate=${MACOS_CERT_P12:?Missing MACOS_CERT_P12}
     certificate_password=${MACOS_CERT_PASSWORD:?Missing MACOS_CERT_PASSWORD}
     identity=${MACOS_SIGN_IDENTITY:?Missing MACOS_SIGN_IDENTITY}
-    unset MACOS_CERT_P12 MACOS_CERT_PASSWORD MACOS_SIGN_IDENTITY
+    if [[ $operation == preflight ]]; then
+      team_id=${APPLE_TEAM_ID:?Missing APPLE_TEAM_ID}
+    fi
     ;;
   notarize)
     apple_id=${APPLE_ID:?Missing APPLE_ID}
     team_id=${APPLE_TEAM_ID:?Missing APPLE_TEAM_ID}
     apple_password=${APPLE_APP_PASSWORD:?Missing APPLE_APP_PASSWORD}
-    unset APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD
-    if [[ ! $team_id =~ ^[A-Z0-9]{10}$ ]]; then
-      echo "Invalid Apple Team ID" >&2
-      exit 1
-    fi
     ;;
   *)
-    echo "Unknown macOS release operation: $1" >&2
+    echo "Unknown macOS release operation" >&2
     exit 2
     ;;
 esac
+unset MACOS_CERT_P12 MACOS_CERT_PASSWORD MACOS_SIGN_IDENTITY APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD
+if [[ $operation != sign && ! $team_id =~ ^[A-Z0-9]{10}$ ]]; then
+  echo "Invalid Apple Team ID" >&2
+  exit 1
+fi
 
-app=$2
 work=
+work_parent=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
+work_parent=${work_parent%/}
 child=
 keychain=
 
@@ -43,12 +49,12 @@ cleanup() {
     kill -KILL "$child" 2>/dev/null || true
     wait "$child" 2>/dev/null || true
   fi
-  if [[ -f $keychain ]] && ! security delete-keychain "$keychain"; then
+  if [[ -f $keychain ]] && ! security delete-keychain "$keychain" >/dev/null 2>&1; then
     echo "Could not unregister the temporary signing keychain" >&2
     if (( status == 0 )); then status=1; fi
   fi
-  if [[ -n $work ]] && { ! rm -f -- "$work/certificate.p12" "$work/notarize.zip" "$work/notary-response.json" "$work/release.keychain-db" ||
-                         ! rmdir -- "$work"; }; then
+  # A keychain write interrupted by cancellation can leave a temporary sibling file.
+  if [[ -n $work ]] && { [[ $work != "$work_parent"/jindi-macos-release.?????? ]] || ! rm -rf -- "$work"; }; then
     echo "Could not remove temporary macOS release files" >&2
     if (( status == 0 )); then status=1; fi
   fi
@@ -65,14 +71,22 @@ run_interruptible() {
   return "$status"
 }
 
-run_notary_step() {
-  local step=$1 status=0
-  shift
+run_release_step() {
+  local phase=$1 step=$2 status=0
+  shift 2
   run_interruptible "$@" >/dev/null 2>&1 || status=$?
   if (( status != 0 )); then
-    printf 'macOS notarization %s failed (exit %d)\n' "$step" "$status" >&2
+    printf 'macOS %s %s failed (exit %d)\n' "$phase" "$step" "$status" >&2
   fi
   return "$status"
+}
+
+run_notary_step() {
+  run_release_step notarization "$@"
+}
+
+developer_requirement() {
+  printf '%s\n' "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team_id\""
 }
 
 read_notary_string() {
@@ -85,29 +99,38 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/jindi-macos-release.XXXXXX")
+work=$(mktemp -d "$work_parent/jindi-macos-release.XXXXXX")
 p12="$work/certificate.p12"
 keychain="$work/release.keychain-db"
 archive="$work/notarize.zip"
 
-if [[ $1 == sign ]]; then
-  printf '%s' "$certificate" | base64 --decode > "$p12"
+if [[ $operation != notarize ]]; then
+  phase=signing
+  if [[ $operation == preflight ]]; then phase='signing preflight'; fi
+  if ! printf '%s' "$certificate" | base64 --decode > "$p12" 2>/dev/null; then
+    echo "macOS certificate decoding failed" >&2
+    exit 1
+  fi
   unset certificate
   keychain_password=$(openssl rand -hex 24)
-  run_interruptible security create-keychain -p "$keychain_password" "$keychain"
-  run_interruptible security unlock-keychain -p "$keychain_password" "$keychain"
-  run_interruptible security import "$p12" -k "$keychain" -P "$certificate_password" -T /usr/bin/codesign
+  run_release_step "$phase" 'keychain creation' security create-keychain -p "$keychain_password" "$keychain"
+  run_release_step "$phase" 'keychain unlock' security unlock-keychain -p "$keychain_password" "$keychain"
+  run_release_step "$phase" 'certificate import' security import "$p12" -k "$keychain" -P "$certificate_password" -T /usr/bin/codesign
   unset certificate_password
   rm -f -- "$p12"
-  run_interruptible security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+  run_release_step "$phase" 'key access configuration' security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
   unset keychain_password
-  run_interruptible codesign --force --deep --options runtime --timestamp --keychain "$keychain" --sign "$identity" "$app"
-  run_interruptible codesign --verify --deep --strict "$app"
+  if [[ $operation == preflight ]]; then
+    probe="$work/signing-probe"
+    run_release_step "$phase" 'probe copy' cp /usr/bin/true "$probe"
+    run_release_step "$phase" 'probe signature' codesign --force --options runtime --timestamp=none --keychain "$keychain" --sign "$identity" "$probe"
+    run_release_step "$phase" 'Developer ID check' codesign --verify --strict -R="$(developer_requirement)" "$probe"
+  else
+    run_release_step "$phase" 'application signature' codesign --force --deep --options runtime --timestamp --keychain "$keychain" --sign "$identity" "$app"
+    run_release_step "$phase" 'signature verification' codesign --verify --deep --strict "$app"
+  fi
 else
-  requirement='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists'
-  requirement+=' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
-  requirement+=" and certificate leaf[subject.OU] = \"$team_id\""
-  run_notary_step 'Developer ID check' codesign --verify --deep --strict -R="$requirement" "$app"
+  run_notary_step 'Developer ID check' codesign --verify --deep --strict -R="$(developer_requirement)" "$app"
   run_notary_step 'archive creation' ditto -c -k --keepParent "$app" "$archive"
   response="$work/notary-response.json"
   submit_status=0

@@ -49,11 +49,16 @@ if key == "codesign --force":
     keychain = Path(args[args.index("--keychain") + 1])
     assert keychain.is_file()
     assert not (keychain.parent / "certificate.p12").exists()
+    if "--timestamp=none" in args:
+        assert Path(args[-1]) == keychain.parent / "signing-probe"
+        assert Path(args[-1]).is_file()
 if key == "xcrun notarytool":
     assert Path(args[2]).is_file()
     assert "--wait" in args
     print(os.environ.get("NOTARY_RESPONSE", '{"status":"Accepted"}'))
 if key == os.environ.get("CANCEL_TOOL"):
+    if key == "security import":
+        (Path(args[1]).parent / "release.keychain-db.interrupted").write_bytes(b"synthetic keychain state")
     os.kill(os.getppid(), int(os.environ["CANCEL_SIGNAL"]))
     time.sleep(30)
 if key == os.environ.get("FAIL_TOOL"):
@@ -82,14 +87,15 @@ class MacOSReleaseSigningTest(unittest.TestCase):
         self.temporary.mkdir()
         self.log = self.root / "tools.log"
         self.env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}",
-                        RUNNER_TEMP=str(self.temporary), TOOL_LOG=str(self.log))
+                        RUNNER_TEMP=str(self.temporary) + os.sep, TOOL_LOG=str(self.log))
 
     def run_operation(self, operation, fail_tool="", cancel_tool="", cancel_signal=15,
                       expected_status=None, error_message=None, notary_response=None, team_id=None,
                       output_contains=(), output_excludes=(), notary_stderr=None):
         self.log.unlink(missing_ok=True)
         prefix = "MACOS_" if operation == "sign" else "APPLE_"
-        credentials = {key: value for key, value in CREDENTIALS.items() if key.startswith(prefix)}
+        credentials = {key: value for key, value in CREDENTIALS.items()
+                       if operation == "preflight" or key.startswith(prefix)}
         env = {key: value for key, value in self.env.items() if key not in CREDENTIALS}
         env.update(credentials, FAIL_TOOL=fail_tool, CANCEL_TOOL=cancel_tool, CANCEL_SIGNAL=str(cancel_signal),
                    RELEASE_CREDENTIAL_KEYS=json.dumps(list(CREDENTIALS)))
@@ -99,7 +105,11 @@ class MacOSReleaseSigningTest(unittest.TestCase):
             env["NOTARY_STDERR"] = notary_stderr
         if team_id is not None:
             env["APPLE_TEAM_ID"] = team_id
-        result = subprocess.run(["bash", SCRIPT, operation, self.app], env=env, capture_output=True, text=True, timeout=10)
+        if operation == "preflight":
+            command = ["bash", "-c", 'exec bash "$1" preflight', "preflight-step", SCRIPT]
+        else:
+            command = ["bash", SCRIPT, operation, self.app]
+        result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(list(self.temporary.iterdir()), [])
         if expected_status is None:
             expected_status = 128 + cancel_signal if cancel_tool else 19 if fail_tool else 0
@@ -123,6 +133,39 @@ class MacOSReleaseSigningTest(unittest.TestCase):
         args = calls[4][1]
         self.assertIn("--timestamp", args)
         self.assertEqual(args[args.index("--options") + 1], "runtime")
+
+    def test_checks_signing_before_the_application_exists(self):
+        calls = self.run_operation("preflight", notary_stderr="hidden diagnostic",
+                                   output_excludes=("hidden diagnostic", "fixture"))
+        self.assertEqual([key for key, args in calls], [
+            "security create-keychain", "security unlock-keychain", "security import",
+            "security set-key-partition-list", "codesign --force", "codesign --verify",
+            "security delete-keychain",
+        ])
+        probe = calls[4][1]
+        self.assertIn("--timestamp=none", probe)
+        self.assertEqual(probe[probe.index("--sign") + 1], CREDENTIALS["MACOS_SIGN_IDENTITY"])
+        policy = next(arg for arg in calls[5][1] if arg.startswith("-R="))
+        notarize = self.run_operation("notarize")[0][1]
+        self.assertIn(policy, notarize)
+        self.assertEqual((self.app / "fixture.txt").read_text(), "fixture")
+
+    def test_preflight_failures_redact_diagnostics_and_clean_up(self):
+        for fail_tool, phase in (
+                ("security import", "certificate import"),
+                ("codesign --force", "probe signature"),
+                ("codesign --verify", "Developer ID check")):
+            with self.subTest(phase=phase):
+                calls = self.run_operation("preflight", fail_tool=fail_tool, notary_stderr="hidden diagnostic",
+                                           output_contains=(f"macOS signing preflight {phase} failed (exit 19)",),
+                                           output_excludes=("hidden diagnostic", "fixture"))
+                self.assertEqual([key for key, args in calls][-2:], [fail_tool, "security delete-keychain"])
+
+    def test_preflight_cancellation_cleans_up(self):
+        for cancel_tool in ("security import", "codesign --force"):
+            with self.subTest(tool=cancel_tool):
+                calls = self.run_operation("preflight", cancel_tool=cancel_tool)
+                self.assertEqual([key for key, args in calls][-2:], [cancel_tool, "security delete-keychain"])
 
     def test_signing_failure_still_deletes_temporary_keychain(self):
         calls = self.run_operation("sign", "security import")
