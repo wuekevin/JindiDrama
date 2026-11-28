@@ -71,10 +71,14 @@ jobs:
         run: node scripts/validate-release-credentials.mjs macos
       - name: validate Windows release credentials
         if: runner.os == 'Windows' && inputs.mode == 'release'
+        shell: pwsh
         env:
           WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-        run: node scripts/validate-release-credentials.mjs windows
+        run: |
+          node scripts/validate-release-credentials.mjs windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./scripts/validate-windows-release-pfx.ps1
       - name: build the frontend from its lockfile
         working-directory: frontend
         run: npm ci && npm run build

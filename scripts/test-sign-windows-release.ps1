@@ -33,7 +33,29 @@ function Assert-SigningFailure([scriptblock]$Operation, [string]$Message) {
     if ($errorMessage -notlike "*$Message*") { throw "Expected failure '$Message', received '$errorMessage'" }
 }
 
+function Test-PfxPreflight([string]$Encoding, [string]$Password, [string]$ExpectedError) {
+    $env:WINDOWS_CERT_PFX = $Encoding
+    $env:WINDOWS_CERT_PASSWORD = $Password
+    $validate = Join-Path $PSScriptRoot 'validate-windows-release-pfx.ps1'
+    $failure = ''
+    $output = @()
+    try { & $validate *>&1 | ForEach-Object { $output += $_ } } catch { $failure = $_.Exception.Message }
+    if ($failure -cne $ExpectedError -or $output.Count) { throw 'Unexpected PFX preflight output or failure' }
+    if ((Test-Path Env:WINDOWS_CERT_PFX) -or (Test-Path Env:WINDOWS_CERT_PASSWORD)) {
+        throw 'PFX preflight retained credentials'
+    }
+}
+
+function ConvertTo-FixturePfx([System.Security.Cryptography.X509Certificates.X509Certificate2[]]$Certificates, [string]$Password) {
+    $collection = [System.Security.Cryptography.X509Certificates.X509Certificate2Collection]::new()
+    $collection.AddRange($Certificates)
+    return [Convert]::ToBase64String($collection.Export(
+        [System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $Password))
+}
+
 try {
+    Test-PfxPreflight '' 'fixture-password' 'Windows signing requires WINDOWS_CERT_PFX and WINDOWS_CERT_PASSWORD'
+    Test-PfxPreflight 'AA==' 'fixture-password' 'Unable to open Windows signing PFX with the configured password'
     & $sign $file
     $calls = @(Get-Content -LiteralPath $env:JD_TEST_SIGN_LOG)
     $signArgs = ConvertFrom-Json -InputObject $calls[0] -NoEnumerate
@@ -73,6 +95,59 @@ try {
     }
 
     if ($IsWindows) {
+        $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+        try {
+            $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                'CN=Jindi signing fixture', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $now = [DateTimeOffset]::UtcNow
+            $certificate = $request.CreateSelfSigned($now.AddMinutes(-5), $now.AddDays(1))
+            try {
+                $types = [System.Security.Cryptography.X509Certificates.X509ContentType]
+                $password = 'fixture-password'
+                $pfx = [Convert]::ToBase64String($certificate.Export($types::Pfx, $password))
+                Test-PfxPreflight $pfx 'wrong-password' 'Unable to open Windows signing PFX with the configured password'
+                Test-PfxPreflight $pfx $password ''
+                $publicCertificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certificate.Export($types::Cert))
+                try {
+                    $withoutKey = [Convert]::ToBase64String($publicCertificate.Export($types::Pfx, $password))
+                    Test-PfxPreflight $withoutKey $password 'The Windows signing PFX must contain exactly one certificate with a private key'
+                } finally {
+                    $publicCertificate.Dispose()
+                }
+                $issuerKey = [System.Security.Cryptography.RSA]::Create(2048)
+                try {
+                    $issuerRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                        'CN=Jindi fixture issuer', $issuerKey, [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                        [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+                    $issuerRequest.CertificateExtensions.Add(
+                        [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $false, 0, $true))
+                    $issuer = $issuerRequest.CreateSelfSigned($now.AddDays(-1), $now.AddDays(2))
+                    $leaf = $null
+                    $leafWithKey = $null
+                    $issuerPublic = $null
+                    try {
+                        $errorText = 'The Windows signing PFX must contain exactly one certificate with a private key'
+                        Test-PfxPreflight (ConvertTo-FixturePfx @($certificate, $issuer) $password) $password $errorText
+                        $leaf = $request.Create($issuer, $now.AddMinutes(-5), $now.AddDays(1), [byte[]]@(1))
+                        $leafWithKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::CopyWithPrivateKey($leaf, $rsa)
+                        $issuerPublic = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($issuer.Export($types::Cert))
+                        Test-PfxPreflight (ConvertTo-FixturePfx @($leafWithKey, $issuerPublic) $password) $password ''
+                    } finally {
+                        foreach ($item in @($issuerPublic, $leafWithKey, $leaf, $issuer)) {
+                            if ($item) { $item.Dispose() }
+                        }
+                    }
+                } finally {
+                    $issuerKey.Dispose()
+                }
+            } finally {
+                $certificate.Dispose()
+            }
+        } finally {
+            $rsa.Dispose()
+        }
+
         $buildRoot = Join-Path $root 'source'
         $original = Join-Path $buildRoot 'build/bin/JindiDrama.exe'
         $null = [IO.Directory]::CreateDirectory((Split-Path $original -Parent))

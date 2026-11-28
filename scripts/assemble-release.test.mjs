@@ -87,6 +87,13 @@ test('keeps the release checkout clean through verification before stamping the 
   const validate = workflow.indexOf('go run ./cmd/validate-package-version "$PACKAGE_VERSION"')
   const frontend = workflow.indexOf('- name: build the frontend from its lockfile')
   assert.ok(validate >= 0 && validate < frontend, 'package versions must be validated before building')
+  const windowsPreflight = workflow.indexOf('& ./scripts/validate-windows-release-pfx.ps1')
+  assert.ok(windowsPreflight > validate && windowsPreflight < frontend, 'Windows PFX preflight must precede the builds')
+  const stepStart = workflow.indexOf('- name: validate Windows release credentials')
+  assert.ok(stepStart >= 0 && stepStart < windowsPreflight)
+  const preflight = workflow.slice(stepStart, frontend)
+  assert.ok(preflight.includes("if: runner.os == 'Windows' && inputs.mode == 'release'"))
+  assert.ok(preflight.includes('if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }'))
   const goChecks = workflow.indexOf('- name: verify native Go release regressions')
   assert.ok(cleanCheck < goChecks && goChecks < stamp, 'version stamping must follow the Go checks')
   for (const step of ['build (windows, NSIS installer)', 'build and verify deployment target (macos)']) {

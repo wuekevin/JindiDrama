@@ -1704,3 +1704,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Apple Silicon 隔离 Wails 构建通过本机 HTTPS 夹具实际搜索，两种状态均按相应的上游参数返回结果。继续打开详情并播放第 5 集，进度保存且 SQLite 完整性为 `ok`。本次提交晚于 .79 打包，授权公网片源仍待联调。
 
 证据保存在主工作区 `build/bin/qa-cms-search-completion/`。[BMad 记录](../_bmad-output/plan-e12-cms-search-completion.md)
+
+## E13 Windows 正式打包 PFX 私钥预检（2026-11-29）
+
+- Windows 正式打包在安装前端依赖之前，先检查凭据和 Base64，再以 .NET 临时密钥选项读取 PKCS#12。打不开、密码不匹配或无法读取恰好一个带关联私钥的证书 时终止。预检完成后释放证书对象并清除解码数据。正式签名、签名证书匹配和时间戳验签仍由原流水线处理。[Microsoft 临时密钥选项](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509keystorageflags)
+- 原命令对 Base64 合法的损坏内容返回成功。用合成输入执行提取自新工作流的实际命令，缺少凭据、Base64 无效及 PKCS#12 损坏均拒绝，日志不含测试密码和证书内容。PowerShell 负向及签名模拟夹具、26 项 Node 发行测试、工作流静态检查和发行源码校验均通过。
+- Windows CI 已加入有效、错误密码、无关联私钥、双签名证书及一把关联私钥带公开证书链的合成夹具。用 macOS 临时钥匙串验证同一批合成 PFX 的结果与输出约束。Windows 临时密钥模式的有效 PFX 读取及实际签名和验签仍待 Windows 工作流验收。[Microsoft 跨平台 PKCS#12 支持](https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography)
+
+证据保存在主工作区 `build/bin/qa-windows-pfx-preflight/`。[BMad 记录](../_bmad-output/plan-e13-windows-pfx-preflight.md)
