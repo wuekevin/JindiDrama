@@ -1848,3 +1848,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Go 复现了旧版区间内未收窄和区间外仍发请求。回归覆盖正反向区间、分页、日历边界、组合条件和响应校验。Go 全量、vet、App 与 Provider 竞态、Windows x64 交叉编译通过。
 - Apple Silicon Wails 使用本机 HTTPS 夹具，实际验证区间内查询和联想、区间外搜索和联想均为空且无请求、清除后恢复双年份结果。69 个内嵌前端文件与 .83 相同，SQLite 完整性为 `ok`。这项改动晚于 .83 打包，跨平台成品和授权公网片源联调待验收。
 - 主工作区 `build/bin/qa-cms-year-range/` 保存复现、Go 回归、原生空态与 HTTPS 请求。[BMad 记录](../_bmad-output/plan-e12-cms-year-range.md)
+
+## E12 macOS 钥匙串非交互认证上下文（2026-11-29）
+
+- macOS 凭据查询改用每次操作单独创建的 `LAContext` 并禁用交互，替换旧的 `kSecUseAuthenticationUIFail`。文件型钥匙串继续使用原有的进程级互斥与交互状态恢复，旧服务名和账号键保持兼容。[Apple 认证上下文](https://developer.apple.com/documentation/security/ksecuseauthenticationcontext) · [文件型钥匙串](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains)
+- 旧版开启弃用警告视为错误时编译失败。新版用相同选项和 macOS 13.0 部署目标编译并在 Apple Silicon 完成合成凭据的读取、保存、更新、删除及路径隔离。隔离钥匙串夹具中，旧查询创建的条目可由新查询读取和更新，旧查询也能读取更新后的值。
+- 锁定临时钥匙串时，读取返回不可用且无凭据，替换和新增返回不可用。解锁后原凭据值不变，也没有留下新增条目。再次锁定后，删除按系统行为成功，解锁后确认目标和失败新增均不存在。交互状态恢复，临时钥匙串已清理，默认钥匙串和搜索列表前后一致。
+- Go 全量、vet、凭据竞态、macOS 无 CGO 退回、Intel Mac 测试程序交叉编译及 Windows x64 测试程序和桌面交叉编译通过。此修改晚于 .83，Intel 运行和正式签名应用跨版本读取仍待验收。正式红果账号仍待授权与接口联调。
+- 主工作区 `build/bin/qa-keychain-auth-context/` 保存编译、钥匙串运行和锁定验收证据。[BMad 记录](../_bmad-output/plan-e12-keychain-auth-context.md)

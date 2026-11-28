@@ -3,11 +3,14 @@
 package secrets
 
 /*
-#cgo LDFLAGS: -framework CoreFoundation -framework Security
+#cgo LDFLAGS: -framework CoreFoundation -framework Security -framework LocalAuthentication
 #include <Security/Security.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stdlib.h>
+
+bool JindiSetCredentialAuthContext(CFMutableDictionaryRef query);
 
 // The file-based Keychain still uses the process interaction setting.
 #pragma clang diagnostic push
@@ -30,12 +33,11 @@ static CFMutableDictionaryRef credentialQuery(const char *service, const char *p
 		NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 	CFStringRef scope = CFStringCreateWithCString(NULL, service, kCFStringEncodingUTF8);
 	CFStringRef account = CFStringCreateWithCString(NULL, provider, kCFStringEncodingUTF8);
-	if (query && scope && account) {
+	if (query && scope && account && JindiSetCredentialAuthContext(query)) {
 		CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
 		CFDictionarySetValue(query, kSecAttrService, scope);
 		CFDictionarySetValue(query, kSecAttrAccount, account);
 		CFDictionarySetValue(query, kSecAttrSynchronizable, kCFBooleanFalse);
-		CFDictionarySetValue(query, kSecUseAuthenticationUI, kSecUseAuthenticationUIFail);
 	} else if (query) {
 		CFRelease(query);
 		query = NULL;
