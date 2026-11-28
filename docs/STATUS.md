@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.77`，打包源提交为 `5b8434d14a09a057ab6d46b48f2f293196d17810`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.78`，打包源提交为 `60f870ea57748740b18575c97348ccf520b51f0b`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .78 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-78/packages/` |
 | .77 本地打包 | Windows 与 macOS 共 13 项 SHA-256，Apple Silicon 启动、回滚、旧资料续看及会话恢复通过 | 主工作区 `build/bin/smoke-20261129.77/` |
 | .76 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 实际启动、回滚、旧资料续看及屏蔽词键盘聚焦通过 | 主工作区 `build/bin/smoke-20261128.76/` |
 | .75 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 实际启动、回滚、旧资料续看及 GitHub 更新检查通过 | 主工作区 `build/bin/smoke-20261128.75/` |
@@ -1635,4 +1636,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 本地测试分支 `codex/smoke-20261129-78` 固定到 `60f870ea57748740b18575c97348ccf520b51f0b`，含弹幕设置恢复、异常缩放恢复和实时跟随系统主题。计划版本为 `v0.1.0-smoke.20261129.78`。发行历史、版本格式和生产前端摘要通过核对。依赖锁和打包脚本与 `.77` 一致。
 - 对该提交的生产前端，Chromium 全量 439 项、WebKit 设置、弹幕及最小窗口专项 97 项通过。Chromium 中途因磁盘写满退出，保留已通过用例，补跑剩余 73 项并逐项匹配全量清单。Vitest 166 项、类型检查、Go 全量和 vet 通过。初轮 Node 发行测试 24 项通过，剩余 1 项及后续复验遇到磁盘空间不足。回收已核对的旧测试副本后，单独补跑该用例通过。Python 26 项复跑通过，原始 `.77` 双平台 13 项 SHA-256 复验通过。
 - Windows x64 安装器与便携版已本地生成，签名状态为未签名。安装器内主程序与便携版逐字节一致，并与生产前端核对 69 个内嵌文件。Windows 7 项 SHA-256 用两种工具复验通过。macOS 本地链接和重试检出均因磁盘写满中止。
-- 只读核对确认 GitHub Actions 和打包工作流已启用，默认分支仍指向 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`，`.78` 远端测试分支尚未创建。目前 `.78` 为已通过本地回归及 Windows 成品校验的候选。三架构托管运行及其下载产物仍待验证。证据见主工作区 `build/bin/qa-release-source-78/`。[BMad](../_bmad-output/plan-e13-candidate78-smoke-preflight.md)
+- 只读核对确认 GitHub Actions 和打包工作流已启用，默认分支仍指向 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`，`.78` 远端测试分支尚未创建。当时 `.78` 为已通过本地回归及 Windows 成品校验的候选。三架构托管运行及其下载产物仍待验证。证据见主工作区 `build/bin/qa-release-source-78/`。[BMad](../_bmad-output/plan-e13-candidate78-smoke-preflight.md)
+
+## E13 .78 macOS 通用包恢复与双平台本地验收（2026-11-29）
+
+- 用专用临时内存卷从 `60f870ea57748740b18575c97348ccf520b51f0b` 打包原先受空间限制的 macOS 成品。`.78` macOS Universal ZIP 为 40.98 MiB，内含 arm64 和 x86_64，两者最低 macOS 13.0，使用独立 macOS 测试应用标识，临时签名结构校验通过。Windows x64 安装版和便携版分别为 22.59 MiB、32.48 MiB。Windows 可执行文件及 macOS 两个切片内嵌的 69 个前端文件与通过 Chromium 439 项和 WebKit 97 项回归的生产前端逐字节一致。
+- 原始 Mac ZIP 在 Apple Silicon 实际启动、正常退出。首次 SQLite 回滚因用户缓存所在磁盘写满中止，使用隔离 HOME 复验后通过，也验证了活动 WAL 的已提交数据和原数据库未被改动。项目目录的同一归档复验 `.67.2` 的 SQLite 资料副本，从第 80 集 12 秒恢复，原资料摘要一致，SQLite 完整性为 `ok`。
+- 交付文件保存在主工作区 `build/bin/qa-release-source-78/packages/`。Windows 7 项及 macOS 6 项 SHA-256 在复制前后由两种工具复算，结果一致。证据见 `build/bin/qa-release-source-78/macos-recovery-evidence/`。内存卷已离线，过期工作树登记已移除。托管三架构打包、Windows 与 Intel 原生运行、正式签名与公证、签名版在线升级和授权片源仍待验收。[BMad](../_bmad-output/plan-e13-local-candidate78-macos.md)
