@@ -38,14 +38,16 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
   const send = (e: PEvent) => { state.value = transition(state.value, e) }
   const isDemo = opts.mode === 'demo'
   const desktop = hasBridge()
+  const mediaQuality = ref(settings.quality)
   const desktopSources = ref<ReturnType<typeof demoSources>>([])
-  const sources = computed(() => desktop ? desktopSources.value : demoSources(episode.value, settings.quality))
+  const sources = computed(() => desktop ? desktopSources.value : demoSources(episode.value, mediaQuality.value))
   const snap = { d: dramaId.value, e: episode.value } // 离开页面时路由参数已变化，保存必须用快照
 
   function load(sec?: number, frac?: number) {
     const my = ++loadToken; clearTimeout(resolveTimer); clearTimeout(retryTimer); error.value = ''; buffering.value = false
     retries.value = 0
-    const requiredQuality = demoQualityId(settings.quality)
+    mediaQuality.value = settings.quality
+    const requiredQuality = demoQualityId(mediaQuality.value)
     pendingSeek = { sec, frac }
     sinceSave = 0
     duration.value = isDemo ? 0 : episodeDuration(episode.value)
@@ -198,7 +200,7 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
   function prepareReplay(position: number) {
     wantPlay = true
     retries.value = 0
-    if (!isDemo || (mediaLoadStarted && !video.value?.error)) return true
+    if (!isDemo || (mediaQuality.value === settings.quality && mediaLoadStarted && !video.value?.error)) return true
     load(position)
     return false
   }
@@ -265,14 +267,18 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
   }
   timer = window.setInterval(tick, 200)
   watch(() => settings.quality, () => {
-    if (!isDemo || state.value === 'idle') return
+    if (!isDemo || state.value === 'idle' || state.value === 'ended' || mediaQuality.value === settings.quality) return
     if (state.value === 'playing' || state.value === 'paused') {
       wantPlay = state.value === 'playing'
       save()
     }
-    if (state.value === 'ended') wantPlay = false
-    if (state.value === 'resolving' || !duration.value) load(pendingSeek.sec, pendingSeek.frac)
-    else load(mediaSeek?.target ?? failedSeekBookmark ?? video.value?.currentTime ?? time.value)
+    if (state.value === 'resolving' || !duration.value) {
+      const seekNeedsSave = manualSeek
+      load(pendingSeek.sec, pendingSeek.frac)
+      manualSeek = seekNeedsSave
+      return
+    }
+    load(mediaSeek?.target ?? failedSeekBookmark ?? video.value?.currentTime ?? time.value)
   })
   watch(() => settings.speed, (v) => { if (video.value) video.value.playbackRate = v })
   watch(() => settings.volume, (v) => { if (video.value) video.value.volume = v / 100 })
@@ -304,5 +310,5 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
     loadToken++
     if (state.value === 'playing' || state.value === 'paused') save()
   })
-  return { state, time, duration, error, muted, buffering, retries, video, sources, mode: opts.mode, load, loadCurrent, retry, play, pause, toggle, seek, seekBy, onMeta, onTime, onSeeked, onEnded, onError, onWaiting, onMediaControl, percent: computed(() => (duration.value ? (time.value / duration.value) * 100 : 0)) }
+  return { state, time, duration, error, muted, buffering, retries, video, sources, mediaQuality, mode: opts.mode, load, loadCurrent, retry, play, pause, toggle, seek, seekBy, onMeta, onTime, onSeeked, onEnded, onError, onWaiting, onMediaControl, percent: computed(() => (duration.value ? (time.value / duration.value) * 100 : 0)) }
 }

@@ -125,7 +125,7 @@ async function captureScreenshot() {
       const currentTime = video.ended ? Math.max(0, video.duration - 1 / 30) : video.currentTime
       const seconds = presentedFrame?.src === video.currentSrc && Math.abs(presentedFrame.mediaTime - currentTime) < 0.2
         ? presentedFrame.mediaTime : currentTime
-      const job = exportDemoScreenshot(props.drama.id, props.episode, demoQualityId(s.quality), seconds, uri.slice(prefix.length))
+      const job = exportDemoScreenshot(props.drama.id, props.episode, demoQualityId(p.mediaQuality.value), seconds, uri.slice(prefix.length))
       if (!job) throw new Error('当前桌面版本不支持保存截图')
       if (await job) toast.push('截图已保存', 'success')
       else toast.push('已取消保存截图')
@@ -220,7 +220,7 @@ const volIcon = computed(() => (p.muted.value || s.volume === 0 ? VolumeX : Volu
 .top { position: absolute; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 14px 16px; .sp { flex: 1; } .ttl { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 18px; font-weight: 600; margin-left: 4px; } }
 .rnd { width: 38px; height: 38px; border-radius: 50%; background: rgba(0,0,0,.45); border: 1px solid var(--c-border-strong); display: grid; place-items: center; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 10px; background: rgba(0,0,0,.5); border: 1px solid var(--c-border-strong); font-size: 14px; }
-.over { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(10,4,5,.6); font-size: 16px; .hint { font-size: 13px; color: var(--c-text-2); } &.end { flex-direction: row; } }
+.over { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(10,4,5,.6); font-size: 16px; .hint { font-size: 13px; color: var(--c-text-2); } &.end { z-index: 2; flex-direction: row; } }
 .retry { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 20px; border-radius: 18px; background: var(--g-accent); font-weight: 600; }
 .spin { animation: sp 1s linear infinite; } @keyframes sp { to { transform: rotate(360deg); } }
 .ctl { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 22px 16px; font-size: 13px; }

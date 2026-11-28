@@ -431,6 +431,77 @@ test('changing quality switches the decoded resolution and preserves playhead an
   await expect.poll(() => t(page)).toBeGreaterThan(beforeSwitch)
 })
 
+test('changing quality at the end keeps the last frame until replay starts in the new quality', async ({ page }, testInfo) => {
+  await page.goto('/#/watch/d1/32?paused')
+  const player = page.getByTestId('player')
+  const video = page.getByTestId('video')
+  const ended = page.getByTestId('ended')
+  const frame = () => video.evaluate(async (media: HTMLVideoElement) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = media.videoWidth
+    canvas.height = media.videoHeight
+    const context = canvas.getContext('2d')!
+    context.drawImage(media, 0, 0)
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    const digest = await crypto.subtle.digest('SHA-256', data)
+    return { digest: Array.from(new Uint8Array(digest)), hasColor: data.some((value, index) => index % 4 !== 3 && value !== 0) }
+  })
+  await expect(player).toHaveAttribute('data-state', 'paused')
+  await expect(video).toHaveJSProperty('videoWidth', 360)
+  await video.evaluate((media: HTMLVideoElement) => {
+    media.currentTime = media.duration - 0.3
+    return media.play()
+  })
+  await expect(ended).toBeVisible()
+  const finishedSource = await video.evaluate((media: HTMLVideoElement) => media.currentSrc)
+  // WebKit can still present its final decoded frame after the ended event.
+  await frame()
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 250)))
+  const finishedFrame = await frame()
+  expect(finishedFrame.hasColor).toBe(true)
+
+  await page.getByTestId('quality').click({ timeout: 2500 })
+  await page.getByTestId('q-流畅').click()
+  await expect(page.getByTestId('quality')).toContainText('流畅')
+  // Wait past the player load debounce before inspecting the rendered frame.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 400)))
+  await expect(ended).toBeVisible({ timeout: 1500 })
+  await expect(page.getByTestId('seek')).toHaveAttribute('aria-valuenow', '100')
+  await expect(video).toHaveJSProperty('currentSrc', finishedSource)
+  await expect(video).toHaveJSProperty('videoWidth', 360)
+  expect(await frame()).toEqual(finishedFrame)
+  const history = await page.evaluate(() => JSON.parse(localStorage.getItem('jindi.library.v1') ?? '{}').history)
+  expect(history).toContainEqual(expect.objectContaining({ dramaId: 'd1', episode: 32, percent: 100 }))
+
+  await page.getByTestId('quality').click()
+  await page.screenshot({ path: testInfo.outputPath('ended-quality-menu.png') })
+  await page.getByTestId('quality').press('Escape')
+
+  // Install only the screenshot binding after the browser media is ready.
+  await page.evaluate(() => {
+    Reflect.set(window, 'go', { app: { App: {
+      ExportDemoScreenshot: async (dramaId: string, episode: number, quality: string) => {
+        sessionStorage.setItem('ended-screenshot', JSON.stringify({ dramaId, episode, quality }))
+        return true
+      },
+    } } })
+  })
+  await player.getByRole('button', { name: '截图', exact: true }).click()
+  await expect(page.getByText('截图已保存')).toBeVisible()
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('ended-screenshot') ?? '{}'))).toEqual({
+    dramaId: 'd1', episode: 32, quality: 'hd',
+  })
+  await page.evaluate(() => { Reflect.deleteProperty(window, 'go') })
+
+  await ended.getByRole('button', { name: '重新播放' }).click()
+  await expect(video).toHaveJSProperty('videoWidth', 240)
+  await expect(video).toHaveJSProperty('paused', false)
+  await expect.poll(async () => {
+    const time = await t(page)
+    return time > 0.1 && time < 5
+  }).toBe(true)
+})
+
 test('default quality selects the video and a manual choice persists after reload', async ({ page }) => {
   await page.goto('/#/settings')
   await page.getByTestId('default-quality').selectOption('流畅')

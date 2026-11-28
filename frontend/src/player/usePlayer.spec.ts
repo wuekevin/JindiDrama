@@ -92,6 +92,76 @@ it('selects the quality from the desktop ticket and ignores a superseded quality
 })
 
 it.each([
+  { position: 0, changeDuringLoad: false },
+  { position: 6, changeDuringLoad: false },
+  { position: 6, changeDuringLoad: true },
+])('loads desktop media after leaving the ended state at $position seconds with another quality change: $changeDuringLoad', async ({ position, changeDuringLoad }) => {
+  vi.useFakeTimers()
+  const sources = [...demoSources(1), ...demoSources(1, '流畅')]
+  const resolvePlayback = vi.fn().mockResolvedValue({ sources })
+  vi.stubGlobal('go', { app: { App: { ResolvePlayback: resolvePlayback, SaveSetting: vi.fn().mockResolvedValue(undefined) } } })
+  const previousSettings = localStorage.getItem('jindi.player.v1')
+  const pinia = createPinia()
+  const settings = useSettingsStore(pinia)
+  settings.quality = '高清'
+  const record = vi.spyOn(useLibraryStore(pinia), 'record').mockImplementation(() => {})
+  const media = document.createElement('video')
+  const load = vi.spyOn(media, 'load').mockImplementation(() => { media.currentTime = 0 })
+  vi.spyOn(media, 'pause').mockImplementation(() => {})
+  vi.spyOn(media, 'play').mockResolvedValue()
+  Object.defineProperties(media, {
+    duration: { value: 24 },
+    seekable: { value: { length: 1 } },
+  })
+  let player!: ReturnType<typeof usePlayer>
+  const wrapper = mount(defineComponent({
+    setup() {
+      player = usePlayer(ref('d1'), ref(1), { mode: 'demo', autoplay: false })
+      player.video.value = media
+      return () => h('div')
+    },
+  }), { global: { plugins: [pinia] } })
+  try {
+    player.load()
+    await vi.advanceTimersByTimeAsync(260)
+    player.onMeta()
+    player.onEnded()
+    settings.quality = '流畅'
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(player.state.value).toBe('ended')
+    expect(record.mock.calls).toEqual([['d1', 1, 100, 24, 24]])
+    expect(resolvePlayback).toHaveBeenCalledTimes(1)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(player.mediaQuality.value).toBe('高清')
+    expect(player.sources.value).toEqual(demoSources(1))
+
+    if (position) player.seek(position)
+    else player.play()
+    if (changeDuringLoad) settings.quality = '高清'
+    await vi.advanceTimersByTimeAsync(260)
+    player.onMeta()
+    expect(player.state.value).toBe('playing')
+    expect(resolvePlayback).toHaveBeenCalledTimes(2)
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(player.mediaQuality.value).toBe(settings.quality)
+    expect(player.sources.value).toEqual(demoSources(1, settings.quality))
+    expect(media.currentTime).toBe(position)
+    if (position) {
+      player.pause()
+      window.dispatchEvent(new Event('pagehide'))
+      expect(record).toHaveBeenLastCalledWith('d1', 1, 25, 6, 24)
+    }
+  } finally {
+    wrapper.unmount()
+    record.mockRestore()
+    if (previousSettings === null) localStorage.removeItem('jindi.player.v1')
+    else localStorage.setItem('jindi.player.v1', previousSettings)
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})
+
+it.each([
   [null, 70],
   ['broken', 70],
   [-20, 0],
