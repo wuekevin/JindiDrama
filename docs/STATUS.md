@@ -1368,3 +1368,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 稳定和预发布检查共用安装包下载的 GitHub 限流判定。HTTP 429、额度耗尽的 403，以及带 `Retry-After` 的 403 显示「GitHub 检查更新请求过于频繁，请稍后重试」。普通 403 和服务错误保留原失败提示。预发布后续分页限流时撤下候选，等完整检查成功再显示版本。
 - 设置页和通知面板共用固定应用文案。浏览器桥接夹具覆盖字符串和 `Error`、普通拒绝、撤下旧下载入口、保留上次成功时间及界面显示和手动复查恢复。[GitHub 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
 - Chromium 和 WebKit 设置专项各 47 项、Vitest 135 项、前端类型检查与生产构建、Go 全量、vet 和更新模块竞态测试通过。发布候选的原生复验留待集中批次。[BMad](../_bmad-output/plan-e13-update-check-rate-limit.md)
+
+## E13 Apple Silicon 检查更新限流原生复验（2026-11-28）
+
+- 从 `2efd8d7e5dd5161f72c0762b2d80486eda70bd4f` 构建临时签名的隔离 Apple Silicon Wails 测试应用，前端摘要与 Chromium、WebKit 验收一致。对固定 GitHub URL 注入受控响应，使用实际 Go 更新逻辑、桌面桥和 macOS 辅助功能操作。
+- 稳定版首次显示新版及校验下载。隔一秒以上再次检查收到 429 后，设置和通知面板显示限流，撤下原下载入口并保留成功时间。普通 403 显示原错误。手动复查 404 时显示「暂无正式发布版本」并更新成功时间。
+- 预发布第一页有候选且第二页收到带 `Retry-After` 的 403 时，通知面板显示限流并暂不提供版本。两页复查成功后展示候选。实际请求共八次，应用正常退出，SQLite 完整性为 `ok`，预发布选择已保存。.73 的两平台共 13 项 SHA-256 再次匹配。托管成品及签名版在线升级留待正式验收。[BMad](../_bmad-output/plan-e13-update-check-rate-limit.md)
