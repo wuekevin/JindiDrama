@@ -4,9 +4,13 @@ umask 077
 
 operation=${1:-}
 app=${2:-}
-if [[ $operation == preflight && $# -ne 1 ]] ||
-   [[ $operation != preflight && ( $# -ne 2 || ! -d $app ) ]]; then
-  echo "Usage: $0 preflight | {sign|notarize} path/to/application.app" >&2
+if [[ $operation == preflight || $operation == notary-preflight ]]; then
+  expected_arguments=1
+else
+  expected_arguments=2
+fi
+if [[ $# -ne $expected_arguments || ( $expected_arguments == 2 && ! -d $app ) ]]; then
+  echo "Usage: $0 {preflight|notary-preflight} | {sign|notarize} path/to/application.app" >&2
   exit 2
 fi
 
@@ -19,7 +23,7 @@ case "$operation" in
       team_id=${APPLE_TEAM_ID:?Missing APPLE_TEAM_ID}
     fi
     ;;
-  notarize)
+  notary-preflight|notarize)
     apple_id=${APPLE_ID:?Missing APPLE_ID}
     team_id=${APPLE_TEAM_ID:?Missing APPLE_TEAM_ID}
     apple_password=${APPLE_APP_PASSWORD:?Missing APPLE_APP_PASSWORD}
@@ -63,9 +67,15 @@ cleanup() {
 
 # Waiting for a background command lets Bash handle cancellation immediately.
 run_interruptible() {
-  local status=0
+  local status=0 interrupted=0
+  # Defer cancellation until cleanup knows the background process ID.
+  trap 'interrupted=130' INT
+  trap 'interrupted=143' TERM
   "$@" &
   child=$!
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  if (( interrupted != 0 )); then exit "$interrupted"; fi
   wait "$child" || status=$?
   child=
   return "$status"
@@ -98,6 +108,13 @@ read_notary_string() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+if [[ $operation == notary-preflight ]]; then
+  run_release_step 'notarization preflight' 'credential check' xcrun notarytool history \
+    --apple-id "$apple_id" --team-id "$team_id" --password "$apple_password" --output-format json
+  echo "Apple notarization credentials verified"
+  exit 0
+fi
 
 work=$(mktemp -d "$work_parent/jindi-macos-release.XXXXXX")
 p12="$work/certificate.p12"

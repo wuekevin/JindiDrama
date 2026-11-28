@@ -1745,3 +1745,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 用合成证书复现旧预检接受过期证书。修复后的有效证书、过期、尚未生效、仅 TLS、不可数字签名和 CA 用例通过，涵盖新旧两种基础约束扩展。复验错密码、无私钥、多个私钥和公共证书链。PowerShell 原脚本的本机负向及模拟签名用例，26 项 Node 发行测试、actionlint 和发行历史检查均通过。[Microsoft 证书用途说明](https://learn.microsoft.com/en-us/windows/win32/appxpkg/how-to-sign-a-package-using-signtool) · [Windows 基础约束策略](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certverifycertificatechainpolicy)
 - PFX 证书级用例在 macOS 使用仅供夹具的系统默认密钥模式，运行前后系统钥匙串登记一致。Windows CI 将运行同一批用例并采用原预检的临时密钥模式。真实 Windows 签名和公有信任链验收待正式凭据，本地没有触发 GitHub 打包。
 - 主工作区 `build/bin/qa-windows-pfx-signing-usage/` 保存复现和回归证据。[BMad 记录](../_bmad-output/plan-e13-windows-pfx-signing-usage.md)
+
+## E13 macOS 公证凭据预检（2026-11-29）
+
+- macOS 正式工作流在签名身份预检后、前端和桌面构建前单独查询 Apple 公证历史。该步骤仅接收 Apple ID、团队 ID 和专用密码，超时上限为 3 分钟。空历史可通过，错误或取消终止步骤。脚本丢弃原始响应和诊断，不创建临时签名材料或发送应用归档。完成签名后的提交、装订和验签仍由正式步骤执行。[Apple notarytool 说明](https://developer.apple.com/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool)
+- 新用例在旧版脚本和工作流上复现失败，并复现取消在子进程启动与 PID 登记之间到达时遗留查询进程。修复后 32 项 macOS Python 用例、26 项 Node 发行测试、工作流静态检查及发行历史检查通过，覆盖无应用文件、拒绝、取消及进程回收、无效团队 ID、日志脱敏和工作流凭据范围。本机 `notarytool` 1.1.2 的帮助确认支持相应历史命令。
+- GitHub 当前无签名环境和 Release。使用真实 Apple 账号完成预检、签名和公证仍待正式凭据。本轮验收为本机夹具。
+- 主工作区 `build/bin/qa-macos-notary-preflight/` 保存本机证据。[BMad 记录](../_bmad-output/plan-e13-macos-notary-preflight.md)

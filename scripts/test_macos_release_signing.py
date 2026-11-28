@@ -53,9 +53,16 @@ if key == "codesign --force":
         assert Path(args[-1]) == keychain.parent / "signing-probe"
         assert Path(args[-1]).is_file()
 if key == "xcrun notarytool":
-    assert Path(args[2]).is_file()
-    assert "--wait" in args
-    print(os.environ.get("NOTARY_RESPONSE", '{"status":"Accepted"}'))
+    if args[1] == "history":
+        print(os.environ.get("NOTARY_RESPONSE", '{"history":[]}'))
+        if os.environ.get("PAUSE_NOTARY_HISTORY"):
+            Path(os.environ["NOTARY_HISTORY_PID"]).write_text(str(os.getpid()))
+            time.sleep(30)
+    else:
+        assert args[1] == "submit"
+        assert Path(args[2]).is_file()
+        assert "--wait" in args
+        print(os.environ.get("NOTARY_RESPONSE", '{"status":"Accepted"}'))
 if key == os.environ.get("CANCEL_TOOL"):
     if key == "security import":
         (Path(args[1]).parent / "release.keychain-db.interrupted").write_bytes(b"synthetic keychain state")
@@ -91,7 +98,8 @@ class MacOSReleaseSigningTest(unittest.TestCase):
 
     def run_operation(self, operation, fail_tool="", cancel_tool="", cancel_signal=15,
                       expected_status=None, error_message=None, notary_response=None, team_id=None,
-                      output_contains=(), output_excludes=(), notary_stderr=None):
+                      output_contains=(), output_excludes=(), notary_stderr=None, script=SCRIPT,
+                      history_pid=None):
         self.log.unlink(missing_ok=True)
         prefix = "MACOS_" if operation == "sign" else "APPLE_"
         credentials = {key: value for key, value in CREDENTIALS.items()
@@ -105,10 +113,12 @@ class MacOSReleaseSigningTest(unittest.TestCase):
             env["NOTARY_STDERR"] = notary_stderr
         if team_id is not None:
             env["APPLE_TEAM_ID"] = team_id
-        if operation == "preflight":
-            command = ["bash", "-c", 'exec bash "$1" preflight', "preflight-step", SCRIPT]
+        if history_pid is not None:
+            env.update(PAUSE_NOTARY_HISTORY="1", NOTARY_HISTORY_PID=str(history_pid))
+        if operation in ("preflight", "notary-preflight"):
+            command = ["bash", "-c", 'exec bash "$1" "$2"', "preflight-step", script, operation]
         else:
-            command = ["bash", SCRIPT, operation, self.app]
+            command = ["bash", script, operation, self.app]
         result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(list(self.temporary.iterdir()), [])
         if expected_status is None:
@@ -166,6 +176,49 @@ class MacOSReleaseSigningTest(unittest.TestCase):
             with self.subTest(tool=cancel_tool):
                 calls = self.run_operation("preflight", cancel_tool=cancel_tool)
                 self.assertEqual([key for key, args in calls][-2:], [cancel_tool, "security delete-keychain"])
+
+    def test_notary_preflight_queries_history_without_an_application(self):
+        (self.app / "fixture.txt").unlink()
+        self.app.rmdir()
+        calls = self.run_operation("notary-preflight", output_excludes=('{"history":', "fixture"))
+        self.assertEqual(calls, [["xcrun notarytool", [
+            "notarytool", "history", "--apple-id", CREDENTIALS["APPLE_ID"],
+            "--team-id", CREDENTIALS["APPLE_TEAM_ID"], "--password", CREDENTIALS["APPLE_APP_PASSWORD"],
+            "--output-format", "json",
+        ]]])
+
+    def test_notary_preflight_aborts_on_failure_or_cancellation_without_leaking_output(self):
+        for reason, kwargs, expected in (
+            ("failure", {"fail_tool": "xcrun notarytool"}, ("credential check failed (exit 19)",)),
+            ("cancellation", {"cancel_tool": "xcrun notarytool"}, ()),
+        ):
+            with self.subTest(reason=reason):
+                calls = self.run_operation(
+                    "notary-preflight", notary_response="private history",
+                    notary_stderr="private account detail", output_contains=expected,
+                    output_excludes=("private history", "private account detail", "fixture"), **kwargs,
+                )
+                self.assertEqual([key for key, args in calls], ["xcrun notarytool"])
+
+    def test_cancellation_between_launch_and_recording_pid_stops_history(self):
+        script = self.root / "launch-cancellation.sh"
+        pid_path = self.root / "history.pid"
+        launch = '  "$@" &\n  child=$!'
+        source = SCRIPT.read_text()
+        self.assertEqual(source.count(launch), 1)
+        script.write_text(source.replace(launch, '  "$@" &\n'
+                           '  while [[ ! -s $NOTARY_HISTORY_PID ]]; do sleep 0.01; done\n'
+                           '  kill -TERM "$$"\n  child=$!'))
+        try:
+            self.run_operation("notary-preflight", expected_status=143, script=script, history_pid=pid_path)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(pid_path.read_text()), 0)
+        finally:
+            if pid_path.exists():
+                try:
+                    os.kill(int(pid_path.read_text()), 9)
+                except ProcessLookupError:
+                    pass
 
     def test_signing_failure_still_deletes_temporary_keychain(self):
         calls = self.run_operation("sign", "security import")
@@ -250,9 +303,11 @@ class MacOSReleaseSigningTest(unittest.TestCase):
         self.assertEqual([key for key, args in calls], ["codesign --verify"])
 
     def test_rejects_malformed_team_id_before_using_tools(self):
-        calls = self.run_operation("notarize", team_id='BAD"TEAMID',
-                                   expected_status=1, error_message="Invalid Apple Team ID")
-        self.assertEqual(calls, [])
+        for operation in ("notary-preflight", "notarize"):
+            with self.subTest(operation=operation):
+                calls = self.run_operation(operation, team_id='BAD"TEAMID',
+                                           expected_status=1, error_message="Invalid Apple Team ID")
+                self.assertEqual(calls, [])
 
     def test_requires_accepted_status_even_when_notarytool_exits_successfully(self):
         for response in ('{"status":"Invalid"}', '{"status":"In Progress"}', '{"status":true}', '{}', 'truncated'):

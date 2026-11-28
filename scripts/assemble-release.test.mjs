@@ -91,6 +91,19 @@ test('keeps the release checkout clean through verification before stamping the 
   assert.ok(windowsPreflight > validate && windowsPreflight < frontend, 'Windows PFX preflight must precede the builds')
   const macosPreflight = workflow.indexOf('exec bash scripts/sign-macos-release.sh preflight')
   assert.ok(macosPreflight > validate && macosPreflight < frontend, 'macOS signing preflight must precede the builds')
+  const notaryStart = workflow.indexOf('- name: validate Apple notarization credentials')
+  const macosNotaryPreflight = workflow.indexOf('exec bash scripts/sign-macos-release.sh notary-preflight')
+  assert.ok(notaryStart > macosPreflight && macosNotaryPreflight > notaryStart && macosNotaryPreflight < frontend,
+    'Apple notarization preflight must follow signing validation and precede the builds')
+  const notaryPreflight = workflow.slice(notaryStart, macosNotaryPreflight)
+  assert.ok(notaryPreflight.includes("if: runner.os == 'macOS' && inputs.mode == 'release'"))
+  assert.match(notaryPreflight, /^ {8}timeout-minutes: 3$/m)
+  const notaryEnvironment = notaryPreflight.match(/^ {8}env:\n((?: {10}\S[^\n]*\n)+)/m)?.[1]
+  assert.deepEqual(notaryEnvironment?.trim().split('\n').map(line => line.trim()), [
+    'APPLE_ID: ${{ secrets.APPLE_ID }}',
+    'APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}',
+    'APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}',
+  ])
   const stepStart = workflow.indexOf('- name: validate Windows release credentials')
   assert.ok(stepStart >= 0 && stepStart < windowsPreflight)
   const preflight = workflow.slice(stepStart, frontend)

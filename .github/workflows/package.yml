@@ -72,6 +72,15 @@ jobs:
         run: |
           node scripts/validate-release-credentials.mjs macos
           exec bash scripts/sign-macos-release.sh preflight
+      - name: validate Apple notarization credentials
+        if: runner.os == 'macOS' && inputs.mode == 'release'
+        timeout-minutes: 3
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: exec bash scripts/sign-macos-release.sh notary-preflight
       - name: validate Windows release credentials
         if: runner.os == 'Windows' && inputs.mode == 'release'
         shell: pwsh
