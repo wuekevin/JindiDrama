@@ -1467,3 +1467,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 下载遇到 GitHub 限流后，共用现有的更新检查等待时间。已在等待中的用户再次点击下载时，应用在保存对话框和网络请求之前返回提示。未提供有效截止时间时使用一分钟，仍使用已知的服务端截止时间及现有错误文案。安装包请求跟随 GitHub CDN 重定向时也会复查等待时间。等待结束可手动重试。[GitHub 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) · [BMad](../_bmad-output/plan-e13-update-download-rate-window.md)
 - Go 全量、vet 和 App 与更新模块竞态通过，Windows x64 App 测试程序交叉编译通过。回归覆盖保存对话框打开期间收到限流、持续等待、取消及暂存目录清理。Apple Silicon 隔离桌面使用本机 HTTP 夹具和真实系统保存对话框，取消时未下载，收到 429 后提前重试未打开对话框或发出请求。13.28 秒后恢复，保存的 .74 macOS 测试归档共 42,967,934 字节，SHA-256 匹配原清单且保留系统隔离标记。原生内嵌的 69 个前端文件一致，正常退出后 SQLite 完整性为 `ok`。签名版公开升级和当前候选的跨平台原生验收待完成。
+
+## E13 识别正文中的 GitHub 二级限流（2026-11-28）
+
+- 检查和下载现在能识别未带限流响应头但 JSON 消息明确提示二级限流的 GitHub 403。两者共用已有等待时间。错误正文最多两秒、超过 8 KiB 即停止识别，普通权限拒绝保持原提示，上游内容不会进入界面。取消下载时保留取消状态。[GitHub REST API 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) · [BMad](../_bmad-output/plan-e13-github-secondary-rate.md)
+- Go 全量、vet、更新与 App 竞态、Windows x64 App 测试程序交叉编译通过。受控 HTTP 覆盖预发布直接限流、超长分块响应、正文停滞和取消。
+- Apple Silicon 隔离桌面用本机 HTTP 夹具区分普通 403 与二级限流 403。普通拒绝后立即重查成功，下载二级限流在等待期内阻止检查和下载。61.36 秒后成功保存 42,967,934 字节的 .74 macOS 测试归档，SHA-256 匹配原清单，隔离标记完整。内嵌 69 个生产前端文件逐字节一致，正常退出后 SQLite 完整性为 `ok`。当前候选的 Windows 和 Intel Mac 原生验收及签名版公开升级仍待完成。

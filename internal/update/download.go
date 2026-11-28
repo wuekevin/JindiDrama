@@ -105,7 +105,9 @@ func (a *Asset) download(ctx context.Context, target io.Writer, client *http.Cli
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	requestCtx, cancelRequest := context.WithCancel(ctx)
+	defer cancelRequest()
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
 	}
@@ -128,7 +130,7 @@ func (a *Asset) download(ctx context.Context, target io.Writer, client *http.Cli
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return assetResponseError(resp)
+		return assetResponseError(ctx, resp, cancelRequest)
 	}
 	if resp.ContentLength >= 0 && resp.ContentLength != a.size {
 		return errors.New("更新文件大小校验失败")
@@ -184,12 +186,15 @@ func (r updateReadback) Read(p []byte) (int, error) {
 	return r.source.Read(p)
 }
 
-func assetResponseError(resp *http.Response) error {
+func assetResponseError(ctx context.Context, resp *http.Response, cancelRead context.CancelFunc) error {
 	status := resp.StatusCode
 	switch {
-	case isGitHubRateLimited(resp):
+	case isGitHubRateLimited(resp, cancelRead):
 		return DownloadRateLimitError{RetryAt: checkRetryAt(resp.Header, time.Now())}
 	case status == http.StatusForbidden || status == http.StatusUnauthorized:
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		return errors.New("GitHub 拒绝下载该安装包，请前往发布页确认访问权限")
 	case status == http.StatusNotFound || status == http.StatusGone:
 		return errors.New("GitHub 暂未提供该安装包，请重新检查更新")

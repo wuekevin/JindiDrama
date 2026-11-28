@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -211,7 +213,9 @@ func readReleaseJSON(ctx context.Context, client *http.Client, api string, targe
 	if client == nil {
 		client = NewCheckClient(nil)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api, nil)
+	requestCtx, cancelRequest := context.WithCancel(ctx)
+	defer cancelRequest()
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, api, nil)
 	if err != nil {
 		return nil, false, err
 	}
@@ -229,7 +233,7 @@ func readReleaseJSON(ctx context.Context, client *http.Client, api string, targe
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, false, nil
 	}
-	if isGitHubRateLimited(resp) {
+	if isGitHubRateLimited(resp, cancelRequest) {
 		return nil, false, CheckRateLimitError{RetryAt: checkRetryAt(resp.Header, time.Now())}
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -245,9 +249,40 @@ func readReleaseJSON(ctx context.Context, client *http.Client, api string, targe
 	return resp.Header, true, nil
 }
 
-func isGitHubRateLimited(resp *http.Response) bool {
-	return resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden &&
-		(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")
+const (
+	maxGitHubErrorBody     = 8 << 10
+	gitHubErrorBodyTimeout = 2 * time.Second
+)
+
+var secondaryRateLimitMessage = regexp.MustCompile(`(?i)^you have exceeded (a|the) secondary rate limit\b`)
+
+func isGitHubRateLimited(resp *http.Response, cancelRead context.CancelFunc) bool {
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return true
+	}
+	if resp.StatusCode != http.StatusForbidden {
+		return false
+	}
+	if resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "" {
+		return true
+	}
+
+	// GitHub can report a secondary limit in its JSON error alone.
+	contentType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if err != nil || (contentType != "application/json" && contentType != "application/vnd.github+json") ||
+		resp.Body == nil || resp.ContentLength > maxGitHubErrorBody {
+		return false
+	}
+	timer := time.AfterFunc(gitHubErrorBodyTimeout, cancelRead)
+	defer timer.Stop()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxGitHubErrorBody+1))
+	if err != nil || len(body) > maxGitHubErrorBody {
+		return false
+	}
+	var detail struct {
+		Message string `json:"message"`
+	}
+	return json.Unmarshal(body, &detail) == nil && secondaryRateLimitMessage.MatchString(strings.TrimSpace(detail.Message))
 }
 
 func checkRetryAt(headers http.Header, now time.Time) time.Time {

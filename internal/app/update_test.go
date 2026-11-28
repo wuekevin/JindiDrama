@@ -49,11 +49,14 @@ func TestOpenReleasePageRequiresLatestVerifiedCheck(t *testing.T) {
 }
 
 func TestUpdateRateLimitBlocksChecksAcrossChannels(t *testing.T) {
-	t.Run("explicit retry delay", func(t *testing.T) { verifyUpdateRateLimitAcrossChannels(t, "60") })
-	t.Run("missing retry delay", func(t *testing.T) { verifyUpdateRateLimitAcrossChannels(t, "") })
+	t.Run("explicit retry delay", func(t *testing.T) { verifyUpdateRateLimitAcrossChannels(t, http.StatusTooManyRequests, "60", "") })
+	t.Run("missing retry delay", func(t *testing.T) { verifyUpdateRateLimitAcrossChannels(t, http.StatusTooManyRequests, "", "") })
+	t.Run("secondary limit in forbidden response", func(t *testing.T) {
+		verifyUpdateRateLimitAcrossChannels(t, http.StatusForbidden, "", `{"message":"You have exceeded a secondary rate limit. Try again later."}`)
+	})
 }
 
-func verifyUpdateRateLimitAcrossChannels(t *testing.T, retryAfter string) {
+func verifyUpdateRateLimitAcrossChannels(t *testing.T, status int, retryAfter, body string) {
 	t.Helper()
 	a := New()
 	var err error
@@ -76,7 +79,12 @@ func verifyUpdateRateLimitAcrossChannels(t *testing.T, retryAfter string) {
 		if retryAfter != "" {
 			w.Header().Set("Retry-After", retryAfter)
 		}
-		w.WriteHeader(http.StatusTooManyRequests)
+		if body != "" {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("X-RateLimit-Remaining", "5")
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
 	}))
 	defer server.Close()
 	stableAPI, previewAPI := server.URL+"/latest", server.URL+"/releases"

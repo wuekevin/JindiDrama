@@ -3,6 +3,8 @@ package update
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -112,6 +114,81 @@ func TestCheckReportsGitHubRateLimit(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestGitHubSecondaryRateLimitErrorBody(t *testing.T) {
+	const limited = `{"message":"You have exceeded a secondary rate limit. Try again later."}`
+	for _, tc := range []struct {
+		name, contentType, body string
+		status                  int
+		length                  int64
+		wantLimited             bool
+		wantRead                int
+	}{
+		{"json", "application/json; charset=utf-8", limited, http.StatusForbidden, int64(len(limited)), true, len(limited)},
+		{"vendor JSON", "application/vnd.github+json", `{"message":"YOU HAVE EXCEEDED THE SECONDARY RATE LIMIT"}`, http.StatusForbidden, -1, true, -1},
+		{"chunked too large", "application/json", limited + strings.Repeat(" ", maxGitHubErrorBody), http.StatusForbidden, -1, false, maxGitHubErrorBody + 1},
+		{"known too large", "application/json", limited, http.StatusForbidden, maxGitHubErrorBody + 1, false, 0},
+		{"html", "text/html", limited, http.StatusForbidden, -1, false, 0},
+		{"wrong status", "application/json", limited, http.StatusUnauthorized, -1, false, 0},
+		{"429 does not read body", "application/json", limited, http.StatusTooManyRequests, -1, true, 0},
+		{"only in documentation URL", "application/json", `{"message":"Forbidden","documentation_url":"https://docs.github.com/#secondary-rate-limits"}`, http.StatusForbidden, -1, false, -1},
+		{"unrelated message", "application/json", `{"message":"Permission denied. See how to avoid a secondary rate limit."}`, http.StatusForbidden, -1, false, -1},
+		{"similar but distinct word", "application/json", `{"message":"You have exceeded a secondary rate limiter count."}`, http.StatusForbidden, -1, false, -1},
+		{"trailing invalid JSON", "application/json", limited + "!", http.StatusForbidden, -1, false, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.NewReader(tc.body)
+			resp := &http.Response{StatusCode: tc.status, ContentLength: tc.length, Body: io.NopCloser(body),
+				Header: http.Header{"Content-Type": {tc.contentType}}}
+			if got := isGitHubRateLimited(resp, func() {}); got != tc.wantLimited {
+				t.Fatalf("limited = %v, want %v", got, tc.wantLimited)
+			}
+			wantRead := tc.wantRead
+			if wantRead < 0 {
+				wantRead = len(tc.body)
+			}
+			if got := len(tc.body) - body.Len(); got != wantRead {
+				t.Fatalf("read %d bytes, want %d", got, wantRead)
+			}
+		})
+	}
+}
+
+func TestCheckPreviewSecondaryRateLimitFromHTTP(t *testing.T) {
+	const detail = `{"message":"You have exceeded a secondary rate limit. Try again later."}`
+	for _, tc := range []struct {
+		name     string
+		tooLarge bool
+	}{{"secondary limit", false}, {"oversized chunked body", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-RateLimit-Remaining", "10")
+				w.WriteHeader(http.StatusForbidden)
+				w.(http.Flusher).Flush()
+				_, _ = io.WriteString(w, detail)
+				if tc.tooLarge {
+					_, _ = io.WriteString(w, strings.Repeat(" ", maxGitHubErrorBody))
+				}
+			}))
+			defer server.Close()
+			result, err := CheckPreview(t.Context(), nil, server.URL, "v0.1.0")
+			if result.HasUpdate || result.URL != "" || err == nil {
+				t.Fatalf("unexpected preview result: %+v, %v", result, err)
+			}
+			if tc.tooLarge {
+				if err.Error() != "检查更新失败：服务返回 403" {
+					t.Fatalf("oversized message should be an ordinary rejection: %v", err)
+				}
+			} else {
+				var limited CheckRateLimitError
+				if !errors.As(err, &limited) || !limited.RetryAt.After(time.Now()) {
+					t.Fatalf("expected secondary limit with a retry deadline: %v", err)
+				}
+			}
+		})
 	}
 }
 

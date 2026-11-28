@@ -66,24 +66,35 @@ func TestUpdateDownloadHTTPFailure(t *testing.T) {
 		header, value string
 		want          string
 		wait          time.Duration
+		body          string
 	}{
-		{"rate limited", http.StatusTooManyRequests, "", "", "下载请求过于频繁", time.Minute},
-		{"primary limit", http.StatusForbidden, "X-RateLimit-Remaining", "0", "下载请求过于频繁", time.Minute},
-		{"secondary limit", http.StatusForbidden, "Retry-After", "17", "下载请求过于频繁", 17 * time.Second},
-		{"forbidden", http.StatusForbidden, "X-RateLimit-Remaining", "10", "确认访问权限", 0},
-		{"unauthorized", http.StatusUnauthorized, "", "", "确认访问权限", 0},
-		{"unavailable", http.StatusServiceUnavailable, "", "", "下载服务暂时不可用", 0},
-		{"missing", http.StatusNotFound, "", "", "重新检查更新", 0},
-		{"removed", http.StatusGone, "", "", "重新检查更新", 0},
-		{"redirect refused", http.StatusFound, "", "", "前往发布页下载", 0},
+		{"rate limited", http.StatusTooManyRequests, "", "", "下载请求过于频繁", time.Minute, ""},
+		{"primary limit", http.StatusForbidden, "X-RateLimit-Remaining", "0", "下载请求过于频繁", time.Minute, ""},
+		{"secondary limit", http.StatusForbidden, "Retry-After", "17", "下载请求过于频繁", 17 * time.Second, ""},
+		{"secondary limit body", http.StatusForbidden, "X-RateLimit-Remaining", "12", "下载请求过于频繁", time.Minute,
+			`{"message":"You have exceeded a secondary rate limit. private response"}`},
+		{"permission JSON", http.StatusForbidden, "", "", "确认访问权限", 0,
+			`{"message":"Resource not accessible. private response","documentation_url":"https://docs.github.com/#secondary-rate-limits"}`},
+		{"forbidden", http.StatusForbidden, "X-RateLimit-Remaining", "10", "确认访问权限", 0, ""},
+		{"unauthorized", http.StatusUnauthorized, "", "", "确认访问权限", 0, ""},
+		{"unavailable", http.StatusServiceUnavailable, "", "", "下载服务暂时不可用", 0, ""},
+		{"missing", http.StatusNotFound, "", "", "重新检查更新", 0, ""},
+		{"removed", http.StatusGone, "", "", "重新检查更新", 0, ""},
+		{"redirect refused", http.StatusFound, "", "", "前往发布页下载", 0, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if tc.header != "" {
 					w.Header().Set(tc.header, tc.value)
 				}
+				body := tc.body
+				if body != "" {
+					w.Header().Set("Content-Type", "application/json")
+				} else {
+					body = "private response"
+				}
 				w.WriteHeader(tc.status)
-				_, _ = io.WriteString(w, "private response")
+				_, _ = io.WriteString(w, body)
 			}))
 			defer server.Close()
 			var staged bytes.Buffer
@@ -105,6 +116,63 @@ func TestUpdateDownloadHTTPFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUpdateDownloadStalledForbiddenBody(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		cancelOnRead bool
+	}{{"classification timeout", false}, {"user cancellation", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = io.WriteString(w, `{"message":`)
+				w.(http.Flusher).Flush()
+				<-req.Context().Done()
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			client := server.Client()
+			client.Timeout = gitHubErrorBodyTimeout + 4*time.Second
+			if tc.cancelOnRead {
+				base := client.Transport
+				client.Transport = downloadTestTransport(func(req *http.Request) (*http.Response, error) {
+					response, err := base.RoundTrip(req)
+					if err == nil {
+						response.Body = cancelReadBody{response.Body, cancel}
+					}
+					return response, err
+				})
+			}
+			asset := Asset{size: 3}
+			var staged bytes.Buffer
+			start := time.Now()
+			err := asset.download(ctx, &staged, client, server.URL)
+			if tc.cancelOnRead {
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("canceled response inspection: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "确认访问权限") ||
+				time.Since(start) >= gitHubErrorBodyTimeout+2*time.Second {
+				t.Fatalf("stalled response inspection: %v after %v", err, time.Since(start))
+			}
+			if staged.Len() != 0 {
+				t.Fatalf("error response produced %d staged bytes", staged.Len())
+			}
+		})
+	}
+}
+
+type cancelReadBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (r cancelReadBody) Read(p []byte) (int, error) {
+	r.cancel()
+	return r.ReadCloser.Read(p)
 }
 
 type downloadTestWriter func([]byte) (int, error)
