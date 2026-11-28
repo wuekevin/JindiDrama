@@ -2,10 +2,12 @@
 
 ## 当前发行候选
 
-截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.67`，打包源提交为 `53f0f535b2d21737e4b7053a4f869c66d5904d75`。已记录的 GitHub 测试候选为 `.52`，该版本的 Windows 与 macOS 归档已在本地复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.67`，打包源提交为 `53f0f535b2d21737e4b7053a4f869c66d5904d75`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
+| .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
+| .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
 | .67 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 原生启动、回滚及实际播放进度保存通过 | 主工作区 `build/bin/smoke-20261128.67/` |
 | .64 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 原生启动、回滚和 .63 设置读回复验通过 | 主工作区 `build/bin/smoke-20261128.64/` |
 | .63 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 实际窗口、退出和活动 WAL 回滚通过 | 主工作区 `build/bin/smoke-20261128.63/` |
@@ -1284,3 +1286,14 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - .68 在 1920×960 可用工作区内打开 1448×1086 窗口。修复后的 Apple Silicon .69 初始窗口为 1448×960，四边均位于可用工作区内。启动时读取 AppKit 主屏幕可用宽高，默认设计为 1448×1086，最小尺寸为 1180×720。[AppKit 可用工作区](https://developer.apple.com/documentation/appkit/nsscreen/visibleframe)
 - .69 在最小窗口成功打开设置并正常退出，SQLite 完整性通过。前端摘要与 .68 一致，Go 全量与 vet、Windows x64 交叉编译通过。本轮为本机 Apple Silicon 验收，Windows 原生工作区与 Intel Mac 修复版待验证。 主工作区证据位于 `build/bin/qa-startup-work-area/`。[BMad](../_bmad-output/plan-e00-macos-startup-work-area.md)
+
+
+## E13 .67.2 GitHub 三架构打包、数据库回滚与备份恢复（2026-11-28）
+
+- 初次 .67 的 Windows 安装版已启动 WebView2，成品回滚在设置暂存目录访问权限时收到拒绝。改为通过父目录句柄创建暂存目录，写数据前读回受保护 DACL 并核对目录身份。.67.1 的 Windows 安装版与便携版通过原生回滚，两种 macOS 架构通过原生验收。 [首次打包](https://github.com/wuekevin/JindiDrama/actions/runs/46095477205) · [.67.1 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096191292)
+- Windows 全量 CI 同时定位到备份恢复的目录共享错误。相对父目录打开暂存目录时允许与持有删除权限的清理句柄共存，保留身份核对与清理顺序。.67.2 的 Windows CI 通过关闭数据库和活动 WAL 的恢复测试。两平台各通过 410 项 Chromium Playwright、128 项 Vitest、Go vet、Go 全量及桌面构建。 [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/`
+- 从提交 `05d723ba814e95d0aad784112a9e773dd8384f45` 在独立测试分支打包 `v0.1.0-smoke.20261128.67.2`。Windows 验证安装版和便携版的 WebView2、正常退出、SQLite 完整性、活动 WAL 回滚与原库不变，并验证安装占用保护和 `jindi:` 唤回。托管 Windows 会话使用最小化回退验证托盘关闭模式。Apple Silicon 和 Intel Mac 使用同一通用 ZIP 验证原生启动、正常退出、回滚与 SQLite。 [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113)
+- 从下载的 macOS 包复制应用，改用隔离应用标识并临时签名。在 Apple Silicon 无分享链接启动，演示第 80 集从原有 12 秒自动续播。暂停、正常退出后保留 50% 书签，SQLite 完整性通过。 主工作区 `build/bin/qa-github-smoke-67/final-macos-startup-resume.log`
+- 已按 GitHub 产物 ID 下载两份原始 ZIP。外层 SHA-256 匹配 GitHub 元数据，内层 Windows 7 项、macOS 6 项通过项目工具和 `shasum` 复算。Windows x64 安装器 22.58 MiB，便携程序 32.44 MiB，macOS 通用 ZIP 40.97 MiB。安装器解包主程序与便携版一致。macOS 包含 arm64 与 x86_64 两切片，均以 macOS 13.0 为最低系统。 证据保存在主工作区 `build/bin/qa-github-smoke-67/`
+- 三个架构各验证 69 个内嵌前端文件。Windows runner 的 CRLF 检出与 macOS 的 LF 检出分别构建并逐项核对。Go 烟测二进制扫描和 npm 依赖审计未报告已知漏洞。GitHub 默认分支当前有 35 条开放的 Dependabot 告警，候选源码依赖版本均在这批告警版本范围之外。 完整对照保存在主工作区 `build/bin/qa-github-smoke-67/`
+- 本次为测试包验收，候选之后的最小窗口及 macOS 初始工作区更新已单独本机验证。正式 Windows 签名、macOS 签名与公证、签名版在线升级、授权公网 CMS 和红果官方接口联调待完成。 [BMad](../_bmad-output/plan-e13-windows-rollback-stage.md)
