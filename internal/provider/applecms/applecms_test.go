@@ -79,7 +79,12 @@ func TestRouteNamesRespectMediaGroupLimit(t *testing.T) {
 }
 
 func TestCatalogPreservesIDsAndPositionsAcrossRoutes(t *testing.T) {
-	const routes = "第 3 集$https://media.example.test/three.mp4?key=synthetic#预告$https://media.example.test/extra.mp4#1$https://media.example.test/one.m3u8$$$3$https://media.example.test/three.webm#03$https://media.example.test/three.webm#第5集$https://media.example.test/five.webm#1001$https://media.example.test/overflow.mp4"
+	const routes = "03 集$https://media.example.test/three.mp4?key=synthetic" +
+		"#第2集预告$https://media.example.test/extra.mp4#第4集下$https://media.example.test/lower.mp4" +
+		"#第6集上$https://media.example.test/upper.mp4#第 1 集$https://media.example.test/one.m3u8" +
+		"$$$3\u3000期$https://media.example.test/three.webm#03$https://media.example.test/three.mp4?key=synthetic" +
+		"#第\u30005话$https://media.example.test/five.webm" +
+		"#0集$https://media.example.test/zero.mp4#1001期$https://media.example.test/overflow.mp4"
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)

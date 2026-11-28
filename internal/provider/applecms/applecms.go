@@ -49,7 +49,7 @@ var (
 	metadataURL      = regexp.MustCompile(`(?i)https?://[^\s\p{Z}<>"，。；！？、）】》]+`)
 	genreURL         = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*:)?//[^\s\p{Z}<>"，。；！？、）】》]+`)
 	routeName        = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}\p{M} _+()（）·-]{0,31}$`)
-	episodeLabel     = regexp.MustCompile(`^(?:([0-9]+)|第\s*([0-9]+)\s*集)$`)
+	episodeLabel     = regexp.MustCompile(`^(?:第[[:space:]\pZ]*)?([0-9]+)[[:space:]\pZ]*(?:集|话|期)?$`)
 )
 
 type Provider struct {
@@ -777,7 +777,7 @@ func (p *Provider) normalize(item record, id, title string) (provider.Drama, map
 			if match == nil {
 				continue
 			}
-			index, err := strconv.Atoi(match[1] + match[2])
+			index, err := strconv.Atoi(match[1])
 			if err != nil || index < 1 || index > MaxEpisodes {
 				continue
 			}

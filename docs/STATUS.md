@@ -1652,3 +1652,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - .77 和 .78 的 Windows 与 macOS 清单共 26 项复验通过。正式签名版的 GitHub 更新联调仍待验收。
 
 证据保存在主工作区 `build/bin/qa-release77-upgrade78/`。[BMad 记录](../_bmad-output/plan-e13-local-candidate78-upgrade.md)
+
+## E12 苹果 CMS 数字分集名称兼容（2026-11-29）
+
+- Go Provider 支持 `01集`、`第2话`、`3期` 等数字分集名，也识别分集名中的全角空格。沿用标签中的数字作为分集编号与记录标识。跨线路归并同一集，异常编号、预告和上下段仍不计为正片。[hongguo-drama 自定义源](https://github.com/jackotom/hongguo-drama/blob/6816bf56f6cc692158a031724e961376a0b9cdc7/src/native/custom-source.js)
+- 原实现复现可播集数不足。修复后通过 HTTP 夹具验证目录、搜索、详情、分集空洞、同集备用线路和播放票据。Go 全量、vet、苹果 CMS 竞态和 Windows amd64 交叉 vet 通过。
+- Apple Silicon 使用隔离的 Wails 构建、合成 HTTPS 片源和自制短片，实际保存片源、重启、搜索、打开详情并播放标签为「第　5话」的第 5 集。退出后数据库保存 约 3 秒的断点，SQLite 完整性为 `ok`。清除片源并重启后恢复演示目录，未再请求片源。69 个内嵌前端文件与 .78 原归档一致。本次修复在 .78 打包提交之后，实际授权公网联调仍待验收。
+
+证据保存在主工作区 `build/bin/qa-cms-episode-labels/`。[BMad 记录](../_bmad-output/plan-e12-cms-episode-labels.md)
