@@ -35,7 +35,7 @@
 | .51 双平台 CI | 修正设置页用例时序后，Windows 与 macOS 分别通过 393 项 Playwright、122 项 Vitest、Go 测试与桌面构建 | [修复后 CI](https://github.com/wuekevin/JindiDrama/actions/runs/45947965232) |
 | Windows 正式签名 | 托管打包要求签名 PFX。证书库脚本可使用 Windows 上的硬件密钥，已通过本地夹具 | 确认维护者实际可用的签名路径；正式成品的便携程序、安装器和卸载器通过原生验签及时间戳检查。[签名说明](../README.md#windows-证书库签名) |
 | macOS 正式签名与公证 | 本地成品为临时签名 | 为 `release-macos` 配置 Developer ID Application 和公证凭据；双架构归档通过票据验证与分发策略检查。[签名环境](../README.md#签名环境) |
-| 正式发布版在线更新 | Apple Silicon 通过本机发布夹具，从 .77 下载并启动实际 .78 归档，SQLite 与 WebView 数据保留 | 发布签名安装包后，用旧版验证 GitHub 版本发现、下载和签名版升级。主工作区 `build/bin/qa-release77-upgrade78/final/roundtrip.log` |
+| 正式发布版在线更新 | Apple Silicon 通过本机发布夹具，用 .78 隔离客户端保存 .79 归档并解包启动，SQLite 和三项 WebView 本地存储键一致 | 发布签名安装包后，用旧版验证 GitHub 版本发现、下载和签名版升级。主工作区 `build/bin/qa-release78-upgrade79/roundtrip.log` |
 | 苹果 CMS 公网联调 | Go 直连已用合成授权片源验证目录及播放 | 使用可供项目联调的授权 HTTPS 端点和测试剧目，验证目录、搜索、详情、播放与授权限制。 |
 | 红果官方接口 | 等待第三方桌面接入授权、接口文档和测试环境 | 按[上游授权规定](UPSTREAM-AUTHORIZATION.md)验证目录、播放、登录、互动和同步。 |
 
@@ -1686,3 +1686,12 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - macOS ZIP 使用专用 QA 应用标识及临时签名，Windows 包为未签名测试成品。Apple Silicon 解包实测启动、正常退出、活动 WAL 回滚和 SQLite 完整性。从隔离的 .67.2 SQLite 副本继续播放第 80 集，核对 12 秒断点及最小窗口，原资料摘要保持一致。Windows、Intel Mac 当前批次的 GitHub 原生验收、正式签名与公证、签名交付包与标签草稿、公开附件复验、从旧版经 GitHub 在线升级，以及授权公网源联调仍待完成。[正式交付步骤](../README.md#生成并核对交付包)
 
 证据保存在主工作区 `build/bin/qa-release-webkit-full/` 和 `build/bin/qa-release-source-79/`。[BMad 记录](../_bmad-output/plan-e13-full-webkit-release.md)
+
+## E13 Apple Silicon .78 至 .79 本地升级演练（2026-11-29）
+
+- 从 .78 发行源码 `60f870ea57748740b18575c97348ccf520b51f0b` 构建隔离测试客户端，与归档原版的 69 个内嵌前端文件逐字节一致。旧版只重定向发布与附件查询、指定保存对话框起始目录，并使用 .79 的独立 QA 应用标识。
+- 更新界面发现 .79。取消保存时不请求附件，错误摘要被拒且目标目录无文件。正确下载的 .79 ZIP 为 42,975,211 字节，SHA-256 为 `7713f72a1848454317cff4816c59f28b7277026acaf6455ed2c8d7be41dc3bb6`，保留 macOS 隔离标记。原 ZIP 与已有清单核对后提供给夹具，实际保存的 ZIP 单独回读计算摘要。以下载的归档解包替换测试应用，签名结构通过，主程序与 Info.plist 同原归档一致。
+- 基础资料来自 .67.2，并由原始 .78 归档续看过。在副本补入收藏、搜索、评论、弹幕、演示会话和设置。两个版本共用一个 QA 应用标识。正常退出后核对 9 张 SQLite 表的完整结构与行值，以及 WebView LocalStorage 的三项键（会话、播放器、应用设置），均一致。原始 .78 资料摘要保持一致。在升级后资料的另一副本从第 80 集 12 秒播放到 15 秒，界面显示 1.25×，辅助功能读取音量 37%。暂停退出后 SQLite 写入 15,483 毫秒，完整性为 `ok`。
+- .78 和 .79 的 Windows 与 macOS 共 26 项 SHA-256 复验通过。该演练使用本机发布夹具、独立应用标识和临时签名。正式版的 GitHub 发现、下载和签名版升级仍待验收。
+
+证据保存在主工作区 `build/bin/qa-release78-upgrade79/`。[BMad 记录](../_bmad-output/plan-e13-local-candidate79-upgrade.md)
