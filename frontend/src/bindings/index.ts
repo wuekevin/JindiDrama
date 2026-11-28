@@ -103,6 +103,7 @@ interface GoApp {
   CatalogSearch?(query: string): Promise<CatalogDrama[]>
   CatalogPage?(query: string, page: number): Promise<CatalogPage>
   CatalogCompletionPage?(query: string, page: number, completion: 'finished' | 'ongoing'): Promise<CatalogPage>
+  CatalogYearPage?(query: string, page: number, year: number, completion: '' | 'finished' | 'ongoing'): Promise<CatalogPage>
   CatalogGenres?(): Promise<CatalogGenre[]>
   CatalogGenrePage?(genre: string, page: number): Promise<CatalogPage>
   CatalogDetail?(id: string): Promise<{ drama: CatalogDrama; episodes: Episode[]; genreId?: string; cast?: string[]; directors?: string[]; completion?: 'finished' | 'ongoing' }>
@@ -395,6 +396,9 @@ export const loadCatalogGenres = () => api()?.CatalogGenres?.()
 export const hasCatalogCompletionPage = () => typeof api()?.CatalogCompletionPage === 'function'
 export const loadCatalogCompletionPage = (query: string, page: number, completion: 'finished' | 'ongoing') =>
   api()?.CatalogCompletionPage?.(query, page, completion)
+export const hasCatalogYearPage = () => typeof api()?.CatalogYearPage === 'function'
+export const loadCatalogYearPage = (query: string, page: number, year: number, completion: '' | 'finished' | 'ongoing') =>
+  api()?.CatalogYearPage?.(query, page, year, completion)
 export const loadCatalogGenrePage = (genre: string, page: number) => api()?.CatalogGenrePage?.(genre, page)
 export const loadCatalogDrama = (id: string) => api()?.CatalogDrama?.(id)
 export const hasCatalogPlayback = () => typeof api()?.CatalogPlayback === 'function'

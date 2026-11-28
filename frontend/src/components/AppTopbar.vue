@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { closeDesktopWindow, hasLicensedLibrary, hideWindowToTray } from '@/bindings'
+import { closeDesktopWindow, hasCatalogYearPage, hasLicensedLibrary, hideWindowToTray } from '@/bindings'
 import { notifyBeforeWindowHide } from '@/bindings/windowClose'
 import { CLOSE_TO_TRAY, TRAY_UNAVAILABLE_MESSAGE, useAppSettings } from '@/stores/appSettings'
 import { useToastStore } from '@/stores/toast'
 import { useSearchStore } from '@/stores/search'
 import { useLicensedCatalog } from '@/stores/licensedCatalog'
-import { searchDiscovery } from '@/router/searchDiscovery'
+import { searchDiscovery, searchWithinCMSYear } from '@/router/searchDiscovery'
 import { Search, Minus, Square, X, CornerUpLeft } from 'lucide-vue-next'
 import UpdateNotifications from './UpdateNotifications.vue'
 import { catalogSuggestions } from '@/mocks/provider'
@@ -62,7 +62,9 @@ function submit(text = q.value) {
   recentSearch.add(query)
   q.value = query
   closeSuggestions()
-  router.push({ name: 'search', query: { q: query } })
+  const filters = route.name === 'search' && !catalog.demoCatalog && hasCatalogYearPage()
+    ? searchWithinCMSYear(route.query, query) : { q: query }
+  router.push({ name: 'search', query: filters })
 }
 function searchKey(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return

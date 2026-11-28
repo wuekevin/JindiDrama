@@ -2,7 +2,7 @@
 import type { ObjectDirective } from 'vue'
 import type { Drama, HistoryEntry } from '@/types'
 import { isAppleCMSDramaId } from '@/catalogIdentity'
-import { activeProviderName, hasCatalogPlayback, hasProviderCapabilities, loadCatalogCompletionPage, loadCatalogDrama, loadCatalogGenrePage, loadCatalogGenres, loadCatalogPage, loadHomeFeed, loadProviderCapabilities, loadProviderCatalog, loadProviderDetail, searchActiveCatalog, searchProvider, type CatalogDrama, type CatalogPage } from '@/bindings'
+import { activeProviderName, hasCatalogPlayback, hasProviderCapabilities, loadCatalogCompletionPage, loadCatalogDrama, loadCatalogGenrePage, loadCatalogGenres, loadCatalogPage, loadCatalogYearPage, loadHomeFeed, loadProviderCapabilities, loadProviderCatalog, loadProviderDetail, searchActiveCatalog, searchProvider, type CatalogDrama, type CatalogPage } from '@/bindings'
 import { BANNERS, byId, CATEGORIES, demoCastFor, demoSeasonsFor, DRAMAS, RANKINGS, type CastMember, type DemoSeason } from './data'
 import { posterSvg } from './posters'
 
@@ -73,10 +73,11 @@ export function cmsClassificationError(cause: unknown) {
   return new Error(isCMSRateLimited(cause) ? CMS_RATE_LIMIT_MESSAGE : '苹果 CMS 分类暂不可用')
 }
 
-export async function loadCMSCatalogPage(query: string, page: number, mode: 'normal' | 'error', completion?: 'finished' | 'ongoing') {
+export async function loadCMSCatalogPage(query: string, page: number, mode: 'normal' | 'error', completion?: 'finished' | 'ongoing', year?: number) {
   if (mode === 'error') throw new Error('苹果 CMS 目录暂不可用')
-  const result = completion ? await loadCatalogCompletionPage(query.trim(), page, completion)
-    : await loadCatalogPage(query.trim(), page)
+  const keyword = query.trim()
+  if (year) return cmsPageResult(await loadCatalogYearPage(keyword, page, year, completion ?? ''), page)
+  const result = completion ? await loadCatalogCompletionPage(keyword, page, completion) : await loadCatalogPage(keyword, page)
   return cmsPageResult(result, page)
 }
 

@@ -204,6 +204,91 @@ func TestCatalogCompletionPageUsesAndChecksTheUpstreamFilter(t *testing.T) {
 	}
 }
 
+func TestCatalogYearPageUsesAndChecksCombinedFilters(t *testing.T) {
+	for _, test := range []struct {
+		name, preset, completion, requestYear, requestCompletion, rows string
+		year                                                           int
+		want                                                           error
+	}{
+		{"year only", "", "", "2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2024}`, 2024, nil},
+		{"completed year", "", "finished", "2024", "1", `{"vod_id":42,"vod_name":"海岛","vod_year":"2024","vod_isend":1}`, 2024, nil},
+		{"ongoing year", "", "ongoing", "2024", "0", `{"vod_id":42,"vod_name":"海岛","vod_year":"2024","vod_isend":"0"}`, 2024, nil},
+		{"year mismatch", "", "", "2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
+		{"missing year", "", "", "2024", "", `{"vod_id":42,"vod_name":"海岛"}`, 2024, errYearMismatch},
+		{"fixed year preserved", "&year=2023", "", "2023", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
+		{"completion mismatch", "", "finished", "2024", "1", `{"vod_id":42,"vod_name":"海岛","vod_year":2024,"vod_isend":0}`, 2024, errCompletionMismatch},
+		{"invalid year", "", "", "", "", "", 24, errInvalidYear},
+		{"invalid completion", "", "0", "", "", "", 2024, errInvalidCompletion},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				q := r.URL.Query()
+				if q.Get("ac") != "detail" || q.Get("year") != test.requestYear || q.Get("wd") != "海岛" ||
+					q.Get("pg") != "2" || q.Get("isend") != test.requestCompletion || q.Get("token") != "fixture" {
+					t.Errorf("unexpected query: %v", q)
+				}
+				_, _ = fmt.Fprintf(w, `{"code":1,"page":2,"pagecount":3,"list":[{"vod_id":3,"vod_status":0},%s]}`, test.rows)
+			}))
+			t.Cleanup(server.Close)
+			p := fixtureProvider(t, server.URL+"?token=fixture"+test.preset, server.Client())
+			page, err := p.CatalogYearPage(t.Context(), " 海岛 ", 2, test.year, test.completion)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("page=%+v error=%v, want %v", page, err, test.want)
+			}
+			wantCalls := int32(1)
+			if test.want == errInvalidYear || test.want == errInvalidCompletion {
+				wantCalls = 0
+			}
+			if calls.Load() != wantCalls {
+				t.Fatalf("upstream calls = %d, want %d", calls.Load(), wantCalls)
+			}
+			if err == nil && (page.Page != 2 || !page.HasMore || len(page.Entries) != 1 || page.Entries[0].Title != "海岛") {
+				t.Fatalf("unexpected page: %+v", page)
+			}
+			if err != nil && len(page.Entries) != 0 {
+				t.Fatalf("partial page after error: %+v", page)
+			}
+		})
+	}
+}
+
+func TestCatalogYearClearingPreservesKeywordCompletionAndFixedParameters(t *testing.T) {
+	for _, preset := range []string{"", "2024"} {
+		t.Run("fixed year "+preset, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				wantYear := preset
+				if calls.Add(1) == 1 {
+					wantYear = "2024"
+				}
+				if q.Get("year") != wantYear || q.Get("isend") != "1" ||
+					q.Get("token") != "fixture" || q.Get("wd") != "海岛" || q.Get("pg") != "1" {
+					t.Errorf("unexpected query: %v", q)
+				}
+				_, _ = fmt.Fprint(w, `{"code":1,"page":1,"list":[{"vod_id":42,"vod_name":"海岛","vod_year":2024,"vod_isend":1}]}`)
+			}))
+			t.Cleanup(server.Close)
+			endpoint := server.URL + "?token=fixture"
+			if preset != "" {
+				endpoint += "&year=" + preset
+			}
+			p := fixtureProvider(t, endpoint, server.Client())
+			if _, err := p.CatalogYearPage(t.Context(), "海岛", 1, 2024, "finished"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.CatalogCompletionPage(t.Context(), "海岛", 1, "finished"); err != nil {
+				t.Fatal(err)
+			}
+			if calls.Load() != 2 {
+				t.Fatalf("want two requests, got %d", calls.Load())
+			}
+		})
+	}
+}
+
 func TestCatalogDetailProjectsExplicitCompletion(t *testing.T) {
 	for _, test := range []struct {
 		name, field, want string

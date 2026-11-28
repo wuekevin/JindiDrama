@@ -307,6 +307,17 @@ func (a *App) CatalogCompletionPage(query string, page int, completion string) (
 	return result, err
 }
 
+// CatalogYearPage searches the configured CMS by year and optional completion.
+func (a *App) CatalogYearPage(query string, page, year int, completion string) (applecms.CatalogPage, error) {
+	cms, ok := a.p.(*applecms.Provider)
+	if !ok {
+		return applecms.CatalogPage{}, provider.ErrNotAuthorized
+	}
+	result, err := cms.CatalogYearPage(a.context(), query, page, year, completion)
+	a.projectCatalogCovers(result.Entries)
+	return result, err
+}
+
 // CatalogDetail uses one Apple CMS response for the title and its episodes.
 func (a *App) CatalogDetail(id string) (applecms.CatalogDetail, error) {
 	ctx := a.context()

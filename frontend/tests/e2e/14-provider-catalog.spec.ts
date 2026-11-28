@@ -132,19 +132,21 @@ test('a provider with only ranked titles still has a ready home', async ({ page 
 interface CMSPageFixture {
   calls: [string, number][]
   completionCalls: [string, number, string][]
+  yearCalls: [string, number, number, string][]
   release: () => void
 }
 type CMSWindow = Window & { cmsPageFixture?: CMSPageFixture }
 
-async function setupCMSPages(page: Page, supportsCompletion = false) {
-  await page.addInitScript((supportsCompletion) => {
+async function setupCMSPages(page: Page, supportsCompletion = false, supportsYear = false) {
+  await page.addInitScript(({ supportsCompletion, supportsYear }) => {
     const row = (id: number, title: string) => ({
       id: 'apple-cms:0123456789abcdef0123456789abcdef:' + id,
       title, summary: '授权片源目录提供的短剧。', tags: ['剧情'], episodeCount: 12, updatedTo: 12,
     })
-    const state: CMSPageFixture = { calls: [], completionCalls: [], release: () => {} }
+    const state: CMSPageFixture = { calls: [], completionCalls: [], yearCalls: [], release: () => {} }
     let failed = false
     let failedFilteredPage = false
+    let failedYearPage = false
     Object.assign(window, { cmsPageFixture: state, go: { app: { App: {
       StorageReady: async () => false,
       ProviderName: async () => 'apple-cms',
@@ -153,6 +155,14 @@ async function setupCMSPages(page: Page, supportsCompletion = false) {
       HomeFeed: async () => ({ catalogLabel: '片源目录', todayNew: [], rankings: { hot: [], rise: [], new: [] } }),
       LicensedCatalog: async () => [{ ...row(20, '本地海岛短剧'), id: 'local-island', license: 'QA' }],
       CatalogSearch: async () => [],
+      ...(supportsYear ? { CatalogYearPage: async (keyword: string, page: number, year: number, completion: string) => {
+        state.yearCalls.push([keyword, page, year, completion])
+        if (year === 2024 && page === 2 && (!failedYearPage || document.body.dataset.failRestoredYear === '1')) {
+          failedYearPage = true
+          throw new Error('片源未返回与年份筛选匹配的短剧')
+        }
+        return { entries: [row(40 + page, `${year} 年海岛 ${page}`)], page, hasMore: page === 1 }
+      } } : {}),
       ...(supportsCompletion ? { CatalogCompletionPage: async (keyword: string, page: number, completion: string) => {
         state.completionCalls.push([keyword, page, completion])
         if (completion === 'finished' && page === 2 && !failedFilteredPage) {
@@ -189,11 +199,93 @@ async function setupCMSPages(page: Page, supportsCompletion = false) {
         return { entries, page, hasMore: page === 1 && keyword !== '新词' && keyword !== '找不到' }
       },
     } } } })
-  }, supportsCompletion)
+  }, { supportsCompletion, supportsYear })
 }
 
 const cmsPageCalls = (page: Page) => page.evaluate(() => (window as CMSWindow).cmsPageFixture?.calls)
 const searchRoute = (keyword: string, page?: number) => '/#/search?q=' + encodeURIComponent(keyword) + (page ? '&page=' + page : '')
+
+test('CMS year combines with completion and preserves search through paging, retry and history', async ({ page }, testInfo) => {
+  await setupCMSPages(page, true, true)
+  await page.goto(searchRoute('海岛'))
+  await expect(page.getByText('本地海岛短剧', { exact: true })).toBeVisible()
+  const year = page.getByRole('textbox', { name: '年份' })
+  const completed = page.getByTestId('status-finished')
+  await year.fill('2024')
+  await year.press('Enter')
+  await expect(page.getByText('2024 年海岛 1', { exact: true })).toBeVisible()
+  await expect(page.getByText('本地海岛短剧', { exact: true })).toHaveCount(0)
+  await completed.click()
+  await expect(completed).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('2024 年海岛 1', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '第 2 页加载失败' })).toBeVisible()
+  await expect(page.getByText('2024 年海岛 1', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByText('2024 年海岛 2', { exact: true })).toBeVisible()
+
+  await year.fill('2025')
+  await page.getByRole('button', { name: '应用年份' }).click()
+  await expect(page.getByText('2025 年海岛 1', { exact: true })).toBeVisible()
+  await expect(page).not.toHaveURL(/page=2/)
+  await page.goBack()
+  await expect(year).toHaveValue('2024')
+  await expect(page.getByText('2024 年海岛 2', { exact: true })).toBeVisible()
+
+  if (testInfo.project.name === 'webkit') {
+    await page.screenshot({ path: testInfo.outputPath('cms-search-year-default.png') })
+    await page.setViewportSize({ width: 1180, height: 720 })
+    await page.locator('html').evaluate(html => { html.style.setProperty('--user-zoom', '2.2') })
+    await year.scrollIntoViewIfNeeded()
+    await expect(year).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: testInfo.outputPath('cms-search-year-220.png') })
+  }
+  await page.getByRole('button', { name: '清除年份' }).click()
+  await expect(page.getByText('完结海岛1', { exact: true })).toBeVisible()
+  await expect(year).toHaveValue('')
+  await expect(completed).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.evaluate(() => (window as CMSWindow).cmsPageFixture?.yearCalls)).toEqual([
+    ['海岛', 1, 2024, ''], ['海岛', 1, 2024, 'finished'], ['海岛', 2, 2024, 'finished'],
+    ['海岛', 2, 2024, 'finished'], ['海岛', 1, 2025, 'finished'], ['海岛', 2, 2024, 'finished'],
+  ])
+
+  await page.goto('/#/search?year=2024')
+  await expect(page.getByText('2024 年海岛 1', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => (window as CMSWindow).cmsPageFixture?.yearCalls.at(-1))).toEqual(['', 1, 2024, ''])
+  await completed.click()
+  await expect(completed).toHaveAttribute('aria-pressed', 'true')
+  await year.fill('2025')
+  await page.goBack()
+  await expect(year).toHaveValue('2024')
+  await expect(completed).toHaveAttribute('aria-pressed', 'false')
+  await page.goForward()
+  await expect(completed).toHaveAttribute('aria-pressed', 'true')
+  const search = page.getByTestId('search-input')
+  await search.fill('新词')
+  await search.press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('新词')
+  await expect(page.getByText('2024 年海岛 1', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => (window as CMSWindow).cmsPageFixture?.yearCalls.at(-1))).toEqual(['新词', 1, 2024, 'finished'])
+})
+
+test('CMS year history recovers the successful page for the same year after switching filters', async ({ page }) => {
+  await setupCMSPages(page, true, true)
+  await page.goto(searchRoute('海岛') + '&year=2024')
+  await expect(page.getByText('2024 年海岛 1', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '下一页' }).click()
+  const notice = page.getByRole('status').filter({ hasText: '第 2 页加载失败' })
+  await expect(notice).toBeVisible()
+  const year = page.getByRole('textbox', { name: '年份' })
+  await year.fill('2025')
+  await year.press('Enter')
+  await expect(page.getByText('2025 年海岛 1', { exact: true })).toBeVisible()
+  await page.evaluate(() => { document.body.dataset.failRestoredYear = '1' })
+  await page.goBack()
+  await expect(year).toHaveValue('2024')
+  await expect(notice).toBeVisible()
+  await expect(page.getByText('2024 年海岛 1', { exact: true })).toBeVisible()
+  await expect(page.getByText('2025 年海岛 1', { exact: true })).toHaveCount(0)
+})
 
 test('CMS search empty actions match the source and keep the keyword when clearing a filter', async ({ page }, testInfo) => {
   await setupCMSPages(page, true)
@@ -281,8 +373,9 @@ test('CMS completion filters use upstream pagination and isolate failed pages', 
 
 test('CMS completion route stays usable with the older bridge', async ({ page }) => {
   await setupCMSPages(page)
-  await page.goto(searchRoute('海岛') + '&status=finished')
+  await page.goto(searchRoute('海岛') + '&status=finished&year=2024')
   await expect(page.getByTestId('status-finished')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: '年份' })).toHaveCount(0)
   await expect(page.getByText('海岛来信', { exact: true })).toBeVisible()
   expect(await cmsPageCalls(page)).toEqual([['海岛', 1]])
 })

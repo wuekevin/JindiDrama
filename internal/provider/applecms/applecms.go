@@ -47,6 +47,8 @@ var (
 	errGenreMismatch      = errors.New("苹果 CMS 返回的短剧与请求分类不一致")
 	errInvalidCompletion  = errors.New("苹果 CMS 完结筛选无效")
 	errCompletionMismatch = errors.New("片源未返回与完结筛选匹配的短剧")
+	errInvalidYear        = errors.New("苹果 CMS 筛选年份无效")
+	errYearMismatch       = errors.New("片源未返回与年份筛选匹配的短剧")
 	htmlTag               = regexp.MustCompile(`<[^>]*>`)
 	metadataURL           = regexp.MustCompile(`(?i)https?://[^\s\p{Z}<>"，。；！？、）】》]+`)
 	genreURL              = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*:)?//[^\s\p{Z}<>"，。；！？、）】》]+`)
@@ -149,20 +151,37 @@ func (p *Provider) Search(ctx context.Context, query string) ([]provider.Drama, 
 }
 
 func (p *Provider) CatalogPage(ctx context.Context, query string, page int) (CatalogPage, error) {
-	return p.catalogPage(ctx, strings.TrimSpace(query), "", "", page)
+	return p.catalogPage(ctx, strings.TrimSpace(query), "", "", 0, page)
 }
 
 func (p *Provider) CatalogCompletionPage(ctx context.Context, query string, page int, completion string) (CatalogPage, error) {
-	var flag string
-	switch completion {
-	case "finished":
-		flag = "1"
-	case "ongoing":
-		flag = "0"
-	default:
+	flag := completionFlag(completion)
+	if flag == "" {
 		return CatalogPage{}, errInvalidCompletion
 	}
-	return p.catalogPage(ctx, strings.TrimSpace(query), "", flag, page)
+	return p.catalogPage(ctx, strings.TrimSpace(query), "", flag, 0, page)
+}
+
+func (p *Provider) CatalogYearPage(ctx context.Context, query string, page, year int, completion string) (CatalogPage, error) {
+	if year < 1000 || year > 9999 {
+		return CatalogPage{}, errInvalidYear
+	}
+	flag := completionFlag(completion)
+	if completion != "" && flag == "" {
+		return CatalogPage{}, errInvalidCompletion
+	}
+	return p.catalogPage(ctx, strings.TrimSpace(query), "", flag, year, page)
+}
+
+func completionFlag(completion string) string {
+	switch completion {
+	case "finished":
+		return "1"
+	case "ongoing":
+		return "0"
+	default:
+		return ""
+	}
 }
 
 func (p *Provider) CatalogGenres(ctx context.Context) ([]CatalogGenre, error) {
@@ -298,10 +317,10 @@ func (p *Provider) CatalogGenrePage(ctx context.Context, genre string, page int)
 	if id == "" {
 		return CatalogPage{}, errInvalidGenre
 	}
-	return p.catalogPage(ctx, "", id, "", page)
+	return p.catalogPage(ctx, "", id, "", 0, page)
 }
 
-func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion string, page int) (CatalogPage, error) {
+func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion string, year, page int) (CatalogPage, error) {
 	if page < 1 || page > maxPage {
 		return CatalogPage{}, errInvalidPage
 	}
@@ -309,8 +328,16 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion s
 	if keyword != "" {
 		query.Set("wd", keyword)
 	}
-	if completion != "" && !p.endpoint.Query().Has("isend") {
+	configured := p.endpoint.Query()
+	if completion != "" && !configured.Has("isend") {
 		query.Set("isend", completion)
+	}
+	var requestedYear string
+	if year != 0 {
+		requestedYear = strconv.Itoa(year)
+		if !configured.Has("year") {
+			query.Set("year", requestedYear)
+		}
 	}
 	if genre != "" {
 		if err := p.requireCatalogGenre(ctx, genre); err != nil {
@@ -355,6 +382,9 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion s
 		}
 		if completion != "" && strings.TrimSpace(scalar(item.IsEnd).text()) != completion {
 			return CatalogPage{}, errCompletionMismatch
+		}
+		if requestedYear != "" && strings.TrimSpace(scalar(item.Year).text()) != requestedYear {
+			return CatalogPage{}, errYearMismatch
 		}
 		if seen[id] {
 			continue
@@ -517,6 +547,7 @@ type record struct {
 	TypeID       json.RawMessage `json:"type_id"`
 	Status       json.RawMessage `json:"vod_status"`
 	IsEnd        json.RawMessage `json:"vod_isend"`
+	Year         json.RawMessage `json:"vod_year"`
 	Name         string          `json:"vod_name"`
 	Picture      json.RawMessage `json:"vod_pic"`
 	Category     string          `json:"type_name"`

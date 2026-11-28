@@ -1772,3 +1772,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 按 GitHub 当前 35 条开放 Dependabot 告警逐项对照，两套解析后的 Go 模块图与 npm 锁文件均来自对应提交。远端旧版本命中全部 35 条，含 8 条严重、8 条高危和 19 条中危。候选依赖命中 0 条。审核候选重建的生产前端摘要与 .81 完全相同。166 项 Vitest、Go 全量及 vet 通过，完整 npm 审计报告 0 项。
 - 默认分支审核引用保留旧历史，按预期被独立发行历史检查拒绝。实际打包所用的独立 .81 提交通过该检查。审核期间两次只读核对远端默认分支仍为 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`，审核引用仅存在本机。GitHub 告警仍按远端现有默认分支计算。
 - 主工作区 `build/bin/qa-default-branch-sync-81/` 保存 Git 树来源、告警明细和重建日志。[BMad 记录](../_bmad-output/plan-e13-default-branch-sync-81.md)
+
+## E12 苹果 CMS 搜索年份筛选（2026-11-29）
+
+- 搜索新增单年份。Go 直连配置的苹果 CMS，用 `year`、`wd`、`isend` 和 `pg` 实现组合查询。仅接受四位年份，逐页核对可展示的 `vod_year`。无年份或年份冲突的页面返回可重试错误。保留地址中已配置的固定查询。旧 Wails 桥、演示和本地片库继续使用原搜索入口。[苹果 CMS V10 查询](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L69-L90)
+- Chromium、WebKit 各通过 47 项搜索和目录回归。专项覆盖仅按年份、和关键词及完结状态组合、后页失败保留旧页、重试、更改年份回第一页、历史返回、先选年份再搜索、未提交草稿复位，以及清除年份保留其他条件。各筛选组合的成功页按上下文保留。默认 1448×1086 与最小窗口 1180×720、220% 缩放对照 02 搜索设计稿及现有控件，年份行可换行并可操作。
+- 生产构建和 166 项 Vitest、Go 全量、vet、Provider 竞态和 Windows x64 交叉编译通过。Apple Silicon 以独立 Wails 构建和本机 HTTPS 合成片源实测组合查询、拒绝错误年份及清除。测试传输通过 Go overlay 指向本机，内嵌 69 个前端文件和生产前端一致。SQLite 完整性为 `ok`。原生夹具首次在窗口就绪前查询辅助功能树，增加就绪等待后通过。
+- 本修改晚于 .81 打包提交，实际授权公网片源与新版本的跨平台成品待验收。
+- 主工作区 `build/bin/qa-cms-search-year/` 保存浏览器、原生请求和窗口截图。[BMad 记录](../_bmad-output/plan-e12-cms-search-year.md)

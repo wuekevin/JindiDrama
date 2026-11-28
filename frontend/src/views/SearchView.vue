@@ -2,12 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Video, Cat, Bot, BookOpen, CircleCheck, RefreshCw, ChevronDown, Flame, Play, X, Clock } from 'lucide-vue-next'
-import { hasCatalogCompletionPage, type CatalogGenre } from '@/bindings'
+import { hasCatalogCompletionPage, hasCatalogYearPage, type CatalogGenre } from '@/bindings'
 import { catalogProviderName, cmsClassificationError, fallbackCatalogCover, vCancelCatalogCover, loadCatalogHome, loadCMSCatalogGenrePage, loadCMSCatalogGenres, loadCMSCatalogPage, searchDramas, HOT_WORDS, MAX_CMS_PAGE, type SearchFilters } from '@/mocks/provider'
 import { useSearchStore } from '@/stores/search'
 import { useLicensedCatalog } from '@/stores/licensedCatalog'
 import { detailRoute, playbackRoute } from '@/router/libraryRoutes'
-import { feedLabels, searchDiscovery } from '@/router/searchDiscovery'
+import { cmsYearFromQuery, cmsYearPattern, feedLabels, searchDiscovery, searchWithinCMSYear } from '@/router/searchDiscovery'
 import type { Drama } from '@/types'
 import { BaseButton, EmptyState, ErrorState } from '@/components/ui'
 import Skeleton from '@/components/ui/Skeleton.vue'
@@ -66,9 +66,15 @@ const cmsTopics = computed(() => browseTopics.value && cmsPagination.value)
 const canFilterCMSCompletion = computed(() => cmsPagination.value && !discovery.value && hasCatalogCompletionPage())
 const cmsCompletion = computed(() => canFilterCMSCompletion.value && (status.value === 'finished' || status.value === 'ongoing')
   ? status.value : undefined)
+const canFilterCMSYear = computed(() => cmsPagination.value && !discovery.value && hasCatalogYearPage())
+const routeYear = computed(() => cmsYearFromQuery(route.query))
+const yearDraft = ref(routeYear.value)
+watch(() => route.fullPath, () => { yearDraft.value = routeYear.value })
+const cmsYear = computed(() => canFilterCMSYear.value && routeYear.value ? Number(routeYear.value) : undefined)
 const cmsHasMore = ref(false)
 const cmsFallback = ref<{ page: number; reason: string }>()
-let lastCMSResult: { scope: string; page: number; items: Drama[]; hasMore: boolean } | undefined
+const lastCMSResults = new Map<string, { page: number; items: Drama[]; hasMore: boolean }>()
+const CMS_RESULT_LIMIT = 8
 let cmsReturnPath: string | undefined
 const state = ref<'loading'|'ready'|'empty'|'error'>('loading')
 const pendingCMSGenre = computed(() => !selectedGenre.value && (state.value === 'loading' || state.value === 'error')
@@ -94,7 +100,7 @@ function retry() {
 }
 function showInvalidCMSGenre() {
   invalidCMSGenre.value = true
-  lastCMSResult = undefined
+  lastCMSResults.clear()
   items.value = []
   state.value = 'empty'
 }
@@ -125,7 +131,7 @@ async function run(isRetry = false) {
       cmsGenres.value = undefined
       lastGenreScope = undefined
       lastCMSRequest = undefined
-      lastCMSResult = undefined
+      lastCMSResults.clear()
     }
     if (sourceChanged && route.query.page !== undefined && (cmsPagination.value || name === 'apple-cms')) {
       await patch({ page: undefined })
@@ -139,7 +145,7 @@ async function run(isRetry = false) {
     const selectedTopic = topic.value
     cmsPagination.value = name === 'apple-cms' && (section === 'today' || topicBrowse ||
       (!section && !castOnly.value && kind.value !== '本地片库'))
-    if (!cmsPagination.value) lastCMSResult = undefined
+    if (!cmsPagination.value) lastCMSResults.clear()
     let results: Drama[]
     let localOnly = false
     let tags: string[] = []
@@ -149,11 +155,12 @@ async function run(isRetry = false) {
       const genreScope = requestedCMSGenre.value
       const keyword = section || topicBrowse ? '' : q.value
       const completion = cmsCompletion.value
+      const year = cmsYear.value
       const requestedPage = cmsPage.value
       const scope = topicBrowse ? `genre:${genreScope ?? (requestedGenre === undefined ? '' : 'invalid')}`
-        : section ? 'today' : `search:${completion ?? ''}:${keyword.trim()}`
+        : section ? 'today' : `search:${completion ?? ''}:${year ?? ''}:${keyword.trim()}`
       cmsScope = scope
-      if (lastCMSResult?.scope !== scope) lastCMSResult = undefined
+      const lastCMSResult = lastCMSResults.get(scope)
       if (returningToCMSResult && lastCMSResult?.page === requestedPage) {
         lastCMSRequest = { scope, page: requestedPage }
         cmsHasMore.value = lastCMSResult.hasMore
@@ -187,11 +194,11 @@ async function run(isRetry = false) {
         if (my !== token) return
         focusResults()
       }
-      const local = !section && !topicBrowse && !completion && requestedPage === 1 ? catalog.searchLocal(keyword) : []
+      const local = !section && !topicBrowse && !completion && !year && requestedPage === 1 ? catalog.searchLocal(keyword) : []
       try {
         const remote = genreID
           ? await loadCMSCatalogGenrePage(genreID, requestedPage, mode)
-          : await loadCMSCatalogPage(keyword, requestedPage, mode, completion)
+          : await loadCMSCatalogPage(keyword, requestedPage, mode, completion, year)
         if (my !== token) return
         if (genreID && !remote.entries.length) {
           const genres = await loadCMSCatalogGenres(mode)
@@ -204,7 +211,10 @@ async function run(isRetry = false) {
         }
         cmsHasMore.value = remote.hasMore
         results = [...local, ...remote.entries]
-        lastCMSResult = { scope, page: requestedPage, items: results, hasMore: remote.hasMore }
+        lastCMSResults.delete(scope)
+        lastCMSResults.set(scope, { page: requestedPage, items: results, hasMore: remote.hasMore })
+        const oldest = lastCMSResults.keys().next().value
+        if (lastCMSResults.size > CMS_RESULT_LIMIT && oldest !== undefined) lastCMSResults.delete(oldest)
       } catch (error) {
         if (my !== token) return
         if (topicBrowse) throw cmsClassificationError(error)
@@ -243,7 +253,8 @@ async function run(isRetry = false) {
   } catch (cause) {
     if (my !== token) return
     const reason = errorMessage(cause)
-    if (lastCMSResult && lastCMSResult.scope === cmsScope) {
+    const lastCMSResult = cmsScope ? lastCMSResults.get(cmsScope) : undefined
+    if (lastCMSResult) {
       cmsFallback.value = { page: lastCMSResult.page, reason }
       items.value = lastCMSResult.items
       state.value = items.value.length ? 'ready' : 'empty'
@@ -300,10 +311,10 @@ function selectGenre(value: string) {
   return router.push({ query: { ...route.query, genre: value || undefined, topic: undefined, page: undefined } })
 }
 function selectKind(value: string) {
-  if (!value && cmsCompletion.value) return selectCompletion(cmsCompletion.value)
+  if (!value && (cmsCompletion.value || cmsYear.value)) return clearCMSFilters()
   const changes = { kind: value || undefined, page: undefined }
   if (value === '本地片库' || kind.value === '本地片库') {
-    return patch({ ...changes, status: undefined })
+    return patch({ ...changes, status: undefined, year: undefined })
   }
   return patch(changes)
 }
@@ -311,6 +322,15 @@ const showCompletionFilters = computed(() => kind.value !== '本地片库' && (i
 function selectCompletion(value: 'finished' | 'ongoing') {
   const changes = { status: status.value === value ? undefined : value, page: undefined }
   return canFilterCMSCompletion.value ? router.push({ query: { ...route.query, ...changes } }) : patch(changes)
+}
+function selectYear(value: string) {
+  if (value && !cmsYearPattern.test(value)) return
+  yearDraft.value = value
+  return router.push({ query: { ...route.query, year: value || undefined, page: undefined } })
+}
+function clearCMSFilters() {
+  yearDraft.value = ''
+  return router.push({ query: { ...route.query, status: undefined, year: undefined, page: undefined } })
 }
 const kinds = computed(() => isDemo.value ? [
   { k: '', l: '全部', i: null }, { k: '真人剧', l: '真人剧', i: Video }, { k: '漫剧', l: '漫剧', i: Cat }, { k: 'AI剧', l: 'AI剧', i: Bot },
@@ -328,7 +348,7 @@ const sorts = [{ k: 'hot', l: '最热' }, { k: 'new', l: '最新' }, { k: 'ratin
 const kindTone = (k: string) => (k === '漫剧' ? 'purple' : k === 'AI剧' ? 'blue' : 'red')
 const go = (t: string) => {
   hist.add(t)
-  return router.push({ name: 'search', query: { q: t } })
+  return router.push({ name: 'search', query: cmsYear.value ? searchWithinCMSYear(route.query, t) : { q: t } })
 }
 const watchIt = (id: string) => router.push(playbackRoute(id, 1, true))
 </script>
@@ -359,10 +379,16 @@ const watchIt = (id: string) => router.push(playbackRoute(id, 1, true))
         </select>
       </label>
       <div v-if="(kinds.length || showCompletionFilters) && !discoveryTitle" class="filters" :class="{ 'filters-last': kind === '本地片库' || canFilterCMSCompletion }" role="group" aria-label="筛选">
-        <button v-for="k in kinds" :key="k.l" class="pill" :class="{ on: kind === k.k && !cmsCompletion }" :data-testid="`kind-${k.l}`" @click="selectKind(k.k)"><component :is="k.i" v-if="k.i" :size="17" />{{ k.l }}</button>
+        <button v-for="k in kinds" :key="k.l" class="pill" :class="{ on: kind === k.k && !cmsCompletion && !cmsYear }" :data-testid="`kind-${k.l}`" @click="selectKind(k.k)"><component :is="k.i" v-if="k.i" :size="17" />{{ k.l }}</button>
         <button v-if="showCompletionFilters" class="pill" :class="{ on: status === 'finished' }" :aria-pressed="status === 'finished'" data-testid="status-finished" @click="selectCompletion('finished')"><CircleCheck :size="17" />已完结</button>
         <button v-if="showCompletionFilters" class="pill" :class="{ on: status === 'ongoing' }" :aria-pressed="status === 'ongoing'" data-testid="status-ongoing" @click="selectCompletion('ongoing')"><RefreshCw :size="17" />连载中</button>
       </div>
+      <form v-if="canFilterCMSYear" class="year-filter" @submit.prevent="selectYear(yearDraft)">
+        <label for="cms-search-year">年份</label>
+        <input id="cms-search-year" v-model="yearDraft" type="text" inputmode="numeric" pattern="[1-9][0-9]{3}" maxlength="4" placeholder="四位年份" />
+        <BaseButton type="submit" variant="outline">应用年份</BaseButton>
+        <BaseButton v-if="cmsYear" type="button" variant="ghost" @click="selectYear('')">清除年份</BaseButton>
+      </form>
       <div v-if="isDemo && !discoveryTitle && kind !== '本地片库'" class="sorts"><span class="comp">综合排序<ChevronDown :size="14" /></span>
         <button v-for="s in sorts" :key="s.k" :class="{ on: sort === s.k }" :data-testid="`sort-${s.k}`" @click="patch({ sort: s.k })">{{ s.l }}</button></div>
 
@@ -373,7 +399,7 @@ const watchIt = (id: string) => router.push(playbackRoute(id, 1, true))
       </EmptyState>
       <EmptyState v-else-if="state === 'empty'" :title="cmsPagination && (cmsFallback?.page ?? cmsPage) > 1 ? '本页暂无短剧' : feed ? '暂无短剧' : browseTopics && !cmsTopics && topic && !knownTopic ? '目录没有这个题材' : '没有找到相关短剧'" :hint="emptySearchHint">
         <BaseButton v-if="cmsTopics && selectedGenre" variant="outline" @click="selectGenre('')">查看全部分类</BaseButton>
-        <BaseButton v-else-if="cmsCompletion" variant="outline" @click="selectCompletion(cmsCompletion)">清除筛选</BaseButton>
+        <BaseButton v-else-if="cmsCompletion || cmsYear" variant="outline" @click="clearCMSFilters">清除筛选</BaseButton>
         <BaseButton v-else-if="!isDemo && !discoveryTitle && kind === '本地片库'" variant="outline" @click="selectKind('')">清除筛选</BaseButton>
         <BaseButton v-else-if="!isDemo && !discoveryTitle && q.trim()" variant="outline" @click="router.push({ name: 'search' })">查看全部短剧</BaseButton>
         <BaseButton v-else-if="(isDemo && !discoveryTitle) || (browseTopics && !cmsTopics && topic)" variant="outline" @click="browseTopics ? patch({ topic: undefined, page: undefined }) : router.push({ name: 'search' })">清除筛选</BaseButton>
@@ -437,6 +463,8 @@ const watchIt = (id: string) => router.push(playbackRoute(id, 1, true))
 .cms-pager button { width: auto; padding-inline: 14px; }
 .cms-pager span { padding-inline: 6px; }
 .catalog-retry { margin-top: 10px; }
+.year-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
+.year-filter input { width: 8em; max-width: 100%; padding: 8px 10px; border: 1px solid var(--c-border); border-radius: 8px; color: var(--c-text); background: transparent; }
 .side { flex: none; width: 268px; display: flex; flex-direction: column; gap: 14px; padding-top: 178px; }
 .panel { padding: 16px 16px 12px; border-radius: 20px; background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.035)); border: 1px solid var(--c-border);
   header { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--c-border); margin-bottom: 6px; h3 { font-size: 20px; } .clr { margin-left: auto; font-size: 13px; color: var(--c-text-2); } }
