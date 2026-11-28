@@ -45,4 +45,10 @@ onBeforeUnmount(() => clearInterval(timer))
 .cta { display: flex; gap: 16px; margin-top: 14px; }
 .arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 50%; background: rgba(40,20,22,.7); border: 1px solid var(--c-border-strong); display: grid; place-items: center; &:hover { background: rgba(80,30,30,.85); } &.l { left: 14px; } &.r { right: 14px; } }
 .dots { position: absolute; right: 36px; bottom: 16px; display: flex; gap: 8px; button { width: 10px; height: 8px; border-radius: 6px; background: rgba(255,255,255,.4); &.on { width: 14px; background: #fff; } } }
+@container app-content (max-width: 700px) {
+  .hero { height: auto; min-height: 294px; padding: 20px 56px 44px; }
+  .copy { position: relative; inset: auto; width: auto; }
+  .title { font-size: clamp(28px, 7cqi, 40px); overflow-wrap: anywhere; }
+  .cta { flex-wrap: wrap; gap: 10px; }
+}
 </style>
