@@ -1668,3 +1668,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 前端生产构建、类型检查、166 项 Vitest、Go 全量、vet、苹果 CMS 竞态测试通过。Apple Silicon 用隔离 HTTPS 夹具通过真实 Wails 桥显示「已完结」，播放第 5 集并保存进度。实际授权公网源与新提交的跨平台安装包待验收。
 
 证据保存在主工作区 `build/bin/qa-cms-detail-completion/`。[BMad 记录](../_bmad-output/plan-e12-cms-detail-completion.md)
+
+## E13 正式打包版本写入顺序（2026-11-29）
+
+- 原版正式工作流在浏览器验证前改写受版本控制的 `wails.json`。在隔离 Git 仓库执行实际命令复现了误拦截，使用默认版本 `v0.1.0` 同样失败。
+- 将版本校验和 Wails 版本写入分为两个步骤。格式仍在前端构建前校验，正式模式通过整个源码清洁检查和 Go 回归后才写入版本。Windows 与 macOS 的原生打包和成品元数据校验均读取同一步骤输出的数字版本。Smoke 复用相同步骤。[GitHub 工作流环境变量](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-environment-variable)
+- 执行提取自工作流的 Bash 片段，验证正式模式接受干净源码、拒绝人为改动。正式和 smoke 均在写入前拒绝不完整版本，均将 `v2.3.4-rc.2` 写为系统版本 `2.3.4`。26 项 Node 发行测试、Go 版本工具、actionlint 以及发行源码历史专项通过。在空环境下运行签名预检，两平台均只报告缺失的变量名。实际 GitHub 正式构建、签名和公证仍待验收。
+
+证据保存在主工作区 `build/bin/qa-release-version-stamp-order/`。[BMad 记录](../_bmad-output/plan-e13-release-version-stamp-order.md)

@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const checksums = fileURLToPath(new URL('./package-checksums.mjs', import.meta.url))
 const assemble = fileURLToPath(new URL('./assemble-release.mjs', import.meta.url))
+
 const repository = 'wuekevin/JindiDrama'
 const revision = 'a'.repeat(40)
 const version = 'v0.1.0-rc.1'
@@ -77,6 +78,21 @@ async function uploadedAssets(directory) {
     return { id: index + 101, name, state: 'uploaded', size: bytes.length, digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex') }
   }))
 }
+
+test('keeps the release checkout clean through verification before stamping the build version', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/package.yml', import.meta.url), 'utf8')
+  const cleanCheck = workflow.indexOf('changes=$(git -C .. status --porcelain)')
+  const stamp = workflow.indexOf('go run ./cmd/validate-package-version -wails-config wails.json')
+  assert.ok(cleanCheck >= 0 && cleanCheck < stamp, 'version stamping must follow the clean checkout check')
+  const validate = workflow.indexOf('go run ./cmd/validate-package-version "$PACKAGE_VERSION"')
+  const frontend = workflow.indexOf('- name: build the frontend from its lockfile')
+  assert.ok(validate >= 0 && validate < frontend, 'package versions must be validated before building')
+  const goChecks = workflow.indexOf('- name: verify native Go release regressions')
+  assert.ok(cleanCheck < goChecks && goChecks < stamp, 'version stamping must follow the Go checks')
+  for (const step of ['build (windows, NSIS installer)', 'build and verify deployment target (macos)']) {
+    assert.ok(stamp < workflow.indexOf('- name: ' + step), 'version stamping must precede ' + step)
+  }
+})
 
 test('verifies the handoff against GitHub release jobs, tags, draft and published metadata, and uploaded assets', async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'jindi-release-tag-'))
