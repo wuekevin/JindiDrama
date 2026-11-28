@@ -419,6 +419,38 @@ async function verifyReleaseMetadata(release, draft, tag, directory, handoff) {
   return files
 }
 
+async function verifyPublicReleaseDownloads(release, tag, directory, handoff) {
+  const { repository, revision } = handoff
+  const endpoint = release.prerelease ? 'tags/' + encodeURIComponent(tag) : 'latest'
+  const base = 'https://api.github.com/repos/' + repository + '/releases/'
+
+  async function readChannel() {
+    const live = await readGitHubJSON(base + endpoint, AbortSignal.timeout(20_000), 'Cannot read the public GitHub release channel')
+    if (live?.id !== release.id || live.tag_name !== tag) {
+      throw new Error('GitHub release channel does not match the expected public release: ' + tag)
+    }
+    const files = await verifyReleaseMetadata(live, false, tag, directory, handoff)
+    return { assets: live.assets, files }
+  }
+
+  const { assets, files } = await readChannel()
+  console.log(`Public GitHub releases/${endpoint} matches release ${release.id} and all ${files.size} handoff files`)
+  for (const { name, id } of assets) {
+    await verifyPublicReleaseAsset(base + 'assets/' + id, { name, ...files.get(name) })
+    console.log(`Public download ${name}: SHA-256 OK`)
+  }
+
+  const downloadedIDs = new Map(assets.map(({ name, id }) => [name, id]))
+  const { assets: finalAssets } = await readChannel()
+  for (const { name, id } of finalAssets) {
+    if (id !== downloadedIDs.get(name)) throw new Error('Public asset ID changed during download: ' + name)
+  }
+  if (await remoteReleaseRevision(repository, tag) !== revision) {
+    throw new Error('GitHub release tag changed during download: ' + tag)
+  }
+  console.log(`All ${files.size} public downloads match the handoff`)
+}
+
 async function verifyGitHubRelease(draft, tag, directory, metadataFile, jobsFile, archiveFile, artifactFile, downloadPublic) {
   const handoff = await verifyReleaseTag(tag, directory)
   const { repository, revision } = handoff
@@ -432,21 +464,7 @@ async function verifyGitHubRelease(draft, tag, directory, metadataFile, jobsFile
   }
   console.log('GitHub release tag ' + tag + ' matches build commit ' + revision)
   const releaseLabel = draft ? 'GitHub Release draft' : 'GitHub published release'
-  if (downloadPublic) {
-    const endpoint = release.prerelease ? 'tags/' + encodeURIComponent(tag) : 'latest'
-    const base = 'https://api.github.com/repos/' + repository + '/releases/'
-    const live = await readGitHubJSON(base + endpoint, AbortSignal.timeout(20_000), 'Cannot read the public GitHub release channel')
-    if (live?.id !== release.id || live.tag_name !== tag) {
-      throw new Error('GitHub release channel does not match the expected public release: ' + tag)
-    }
-    const liveFiles = await verifyReleaseMetadata(live, false, tag, directory, handoff)
-    console.log(`Public GitHub releases/${endpoint} matches release ${release.id} and all ${files.size} handoff files`)
-    for (const { name, id } of live.assets) {
-      await verifyPublicReleaseAsset(base + 'assets/' + id, { name, ...liveFiles.get(name) })
-      console.log(`Public download ${name}: SHA-256 OK`)
-    }
-    console.log(`All ${files.size} public downloads match the handoff`)
-  }
+  if (downloadPublic) await verifyPublicReleaseDownloads(release, tag, directory, handoff)
   console.log(`${releaseLabel} ${release.id} matches all ${files.size} handoff files`)
 }
 

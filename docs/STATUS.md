@@ -1386,3 +1386,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 从 `38afc8b76a0f5037fe3b7b95d19a5dbc9c4c1a10` 构建临时签名的隔离 Wails 应用，内嵌浏览器验收的前端。测试传输为已知 GitHub 路径提供受控状态及响应头。macOS 辅助功能实际操作设置页、频道选择和通知面板。
 - 稳定版收到 429 及 8 秒等待时间后，设置页再次检查和切换预发布后在通知面板检查都继续报告限流。稳定版上次成功时间保留，原候选下载入口撤下。到期后的预发布复查会请求两页。第二页收到 403 及 4 秒等待时间，再次提前复查保持限流。第二个窗口到期后复查，两页成功并显示候选。
 - 三次提前点击共触发零个传输请求，全程六个受控服务响应。应用正常退出，SQLite 完整性为 `ok`，预发布设置已保存。.73 两平台的 13 项 SHA-256 再次匹配。签名版线上升级和正式分发仍待验收。[BMad](../_bmad-output/plan-e13-update-check-retry-window.md)
+
+## E13 下载完成后复核公开发布状态（2026-11-28）
+
+- 旧脚本在同一轮下载的 11 个附件全部匹配时，即使 GitHub 公开频道已切换也报成功。现在处理完下载后再次读取同一公开频道，重新核对发布记录，按附件名称匹配本轮实际下载的 ID，并重新解析远程标签到构建提交。
+- 离线夹具覆盖频道切换、相同字节但换用新 ID 的附件、公开频道返回 404 和远程标签移动。四种异常都在发出完整附件请求后拒绝整体验收。附件顺序变化可通过。
+- Node 22 和 Node 26 各通过 19 项发行测试。.67.2 的两份原始 GitHub Actions ZIP 及其中 13 项、.73 本地两平台 13 项 SHA-256 均复验通过。公开稳定版端点返回 404，仓库发布列表为空。签名版公开下载和桌面在线升级仍待正式验收。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) · [Git 标签 API](https://docs.github.com/en/rest/git/refs#get-a-reference) · [BMad](../_bmad-output/plan-e13-recheck-public-release-after-download.md)

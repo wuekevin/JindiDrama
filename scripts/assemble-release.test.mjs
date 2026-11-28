@@ -161,7 +161,9 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
       if (!Object.hasOwn(tagResponses, address) || headers.Accept !== 'application/vnd.github+json' ||
           redirect !== 'error' || credentials !== 'omit' || cache !== 'no-store' ||
           Object.keys(headers).some((name) => name.toLowerCase() === 'authorization')) throw new Error('unexpected GitHub request')
-      const { body, status = 200 } = tagResponses[address]
+      const queue = tagResponses[address]
+      if (Object.keys(names).length > 0) console.log('Fixture GitHub request ' + address)
+      const { body, status = 200 } = Array.isArray(queue) ? queue.shift() : queue
       return new Response(body === undefined ? null : JSON.stringify(body), { status })
     }
   `)
@@ -222,13 +224,14 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   async function checkRelease(data, {
     releaseJobs = jobs, total = releaseJobs.length, releaseArtifact = artifact, published = false,
     downloadPublic = false, corruptPublic = false, tagResponses = annotatedResponses,
-    candidate = version, directory = output, publicMetadata = { body: data },
+    candidate = version, directory = output, publicMetadata = { body: data }, finalMetadata,
   } = {}) {
     await writeFile(draftFile, JSON.stringify(data))
     await writeFile(jobsFile, JSON.stringify({ total_count: total, jobs: releaseJobs }))
     await writeFile(artifactFile, JSON.stringify(releaseArtifact))
     const path = data.prerelease ? 'tags/' + encodeURIComponent(candidate) : 'latest'
-    const responses = downloadPublic ? { ...tagResponses, [api + '/releases/' + path]: publicMetadata } : tagResponses
+    const liveResponses = finalMetadata ? [publicMetadata, finalMetadata] : publicMetadata
+    const responses = downloadPublic ? { ...tagResponses, [api + '/releases/' + path]: liveResponses } : tagResponses
     await writeFile(tagResponsesFile, JSON.stringify(responses))
     await writeFile(publicRequestsFile, '')
     const publicAssets = publicMetadata.body?.assets ?? []
@@ -509,10 +512,42 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
     const id = asset.id + 1000
     return { ...asset, id, url: `${api}/releases/assets/${id}` }
   }) }
-  const onlineStable = await checkRelease(stable, { ...stableOptions, downloadPublic: true, publicMetadata: { body: liveStable } })
+  const publicOptions = { ...stableOptions, downloadPublic: true, publicMetadata: { body: liveStable } }
+  const onlineStable = await checkRelease(stable, {
+    ...publicOptions, finalMetadata: { body: { ...liveStable, assets: [...liveStable.assets].reverse() } },
+  })
   assert.equal(onlineStable.status, 0, onlineStable.stderr)
   assert.match(onlineStable.stdout, /All 11 public downloads match the handoff/)
   assert.deepEqual(onlineStable.publicRequests, liveStable.assets.map((asset) => asset.url))
+  const stableRefURL = api + '/git/ref/tags/' + stableTag
+  assert.deepEqual(onlineStable.stdout.split('\n').filter((line) =>
+    /^(Fixture GitHub request |Public download )/.test(line)), [
+    'Fixture GitHub request ' + stableRefURL,
+    'Fixture GitHub request ' + api + '/releases/latest',
+    ...liveStable.assets.map(({ name }) => 'Public download ' + name + ': SHA-256 OK'),
+    'Fixture GitHub request ' + api + '/releases/latest',
+    'Fixture GitHub request ' + stableRefURL,
+  ])
+  const olderAsset = liveStable.assets[0]
+  const newID = olderAsset.id + 2000
+  const updatedAssets = [{ ...olderAsset, id: newID, url: `${api}/releases/assets/${newID}` }, ...liveStable.assets.slice(1)]
+  for (const [overrides, failure] of [
+    [{ finalMetadata: { body: { ...liveStable, tag_name: 'v0.2.0' } } }, /does not match the expected public release/],
+    [{ finalMetadata: { body: { ...liveStable, assets: updatedAssets } } }, /Public asset ID changed during download/],
+    [{ finalMetadata: { status: 404 } }, /Cannot read the public GitHub release channel/],
+    [{
+      tagResponses: { [stableRefURL]: [
+        stableOptions.tagResponses[stableRefURL],
+        { body: { ref: 'refs/tags/' + stableTag, object: { type: 'commit', sha: wrongSHA } } },
+      ] },
+    }, /GitHub release tag changed during download/],
+  ]) {
+    const changed = await checkRelease(stable, { ...publicOptions, ...overrides })
+    assert.equal(changed.status, 1, changed.stdout)
+    assert.match(changed.stderr, failure)
+    assert.deepEqual(changed.publicRequests, liveStable.assets.map((asset) => asset.url))
+    assert.doesNotMatch(changed.stdout, /All 11 public downloads|GitHub published release 123 matches all/)
+  }
   const metadataOnlyStable = await checkRelease(stable, { ...stableOptions, published: true })
   assert.equal(metadataOnlyStable.status, 0, metadataOnlyStable.stderr)
   assert.deepEqual(metadataOnlyStable.publicRequests, [])

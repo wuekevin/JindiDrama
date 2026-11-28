@@ -167,7 +167,7 @@ curl -q --fail --silent --show-error https://api.github.com/repos/wuekevin/Jindi
 node scripts/package-checksums.mjs --verify-release-public-downloads v0.1.0 "<解压目录>" release-public.json release-jobs.json release-handoff.zip release-artifact.json
 ```
 
-命令先校验保存的发布信息及交付包，再无凭据查询 GitHub 当前公开版本。稳定版使用桌面应用的 `/latest`，预发布使用对应标签。只有现场版本与保存记录、交付包匹配时，才从现场响应中的附件 ID 下载所有文件，并复算长度与 SHA-256。若只需用保存的发布信息核对交付包和 GitHub 当前标签，可使用相同参数运行 `--verify-release-published`。随后还需用上一版桌面应用实际发现、下载并安装新包，核对升级。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases)
+命令先校验保存的发布信息及交付包，再无凭据查询 GitHub 当前公开版本。稳定版使用桌面应用的 `/latest`，预发布使用对应标签。只有现场版本与保存记录、交付包匹配时，才从现场响应中的附件 ID 下载所有文件，并复算长度与 SHA-256。下载完成后，命令复查公开频道、附件 ID 和远程标签，确认仍对应本次下载和构建提交。若只需用保存的发布信息核对交付包和 GitHub 当前标签，可使用相同参数运行 `--verify-release-published`。随后还需用上一版桌面应用实际发现、下载并安装新包，核对升级。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases)
 
 #### Windows 证书库签名
 
