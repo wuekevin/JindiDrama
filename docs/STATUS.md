@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.80`，打包源提交为 `5f9c85da5552d870d94eb5a96053f5ac5315cd89`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.81`，打包源提交为 `a2fecc522583e0c753c83134247d49e21ce7e379`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .81 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 443 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-81/packages/` |
 | .80 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 442 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-80/packages/` |
 | .79 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 439 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-79/packages/` |
 | .78 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-78/packages/` |
@@ -1752,3 +1753,15 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 新用例在旧版脚本和工作流上复现失败，并复现取消在子进程启动与 PID 登记之间到达时遗留查询进程。修复后 32 项 macOS Python 用例、26 项 Node 发行测试、工作流静态检查及发行历史检查通过，覆盖无应用文件、拒绝、取消及进程回收、无效团队 ID、日志脱敏和工作流凭据范围。本机 `notarytool` 1.1.2 的帮助确认支持相应历史命令。
 - GitHub 当前无签名环境和 Release。使用真实 Apple 账号完成预检、签名和公证仍待正式凭据。本轮验收为本机夹具。
 - 主工作区 `build/bin/qa-macos-notary-preflight/` 保存本机证据。[BMad 记录](../_bmad-output/plan-e13-macos-notary-preflight.md)
+
+## E13 .81 累计测试包与本机验收（2026-11-29）
+
+- 从发行源码 `a2fecc522583e0c753c83134247d49e21ce7e379` 构建 `v0.1.0-smoke.20261129.81`，纳入 .80 后的 CMS 搜索空态、Windows 签名证书用途预检和 Apple 公证凭据预检。本地测试引用为 `codex/smoke-20261129-81`。
+- Windows x64 安装版 22.59 MiB、便携版 32.48 MiB，macOS 通用 ZIP 40.99 MiB。安装器内主程序与便携版逐字节一致，WebView2 引导程序与锁定的 Wails 模块一致。macOS arm64 和 x86_64 的最低系统版本均为 13.0。Windows 7 项和 macOS 6 项，分别通过项目工具和系统 SHA-256 复验。
+- 打包和两套浏览器工作树指向同一提交，三份生产前端摘要均为 `105c1561ea8491c19edf4a41ee5ef27017a2abcaa60926747e730f494337be95`。Windows x64 和 macOS 两个切片各自核对 69 个内嵌文件。构建前后 Go 模块文件和前端锁文件一致。
+- Apple Silicon 从原包正常启动、退出，活动 WAL 回滚保留已提交记录，原数据库摘要一致。用 .67.2 的资料副本从第 80 集 12 秒续看，核对最小窗口和 SQLite 完整性。正式 Mac 验收入口在启动前拒绝临时签名归档。Windows 测试安装器、便携程序和卸载器无 Authenticode 签名。
+- Apple Silicon 升级演练从 .80 发行源码重建旧版，3 个临时 Go overlay 将版本查询、下载和保存路径指向本机夹具。旧版 69 个前端文件与 .80 原包一致，并使用新包的隔离应用标识。真实保存对话框取消时无下载，错误摘要不落盘，正确摘要保存原始 .81 ZIP 并保留隔离标记。解包启动后，9 张 SQLite 表、会话、播放器与应用偏好保持一致，原资料摘要和完整性通过。用同一归档重新打开第 80 集，实际显示 1.25 倍和音量 37。两版两平台共 26 项清单复验通过。升级样本无活动 WAL。上条记录中的活动 WAL 回滚独立验收。
+- Chromium 和 WebKit 各一次通过相同的 443 项端到端用例。两份 JSON 按用例路径与名称对照，无跳过或重试。运行前后前端摘要一致，恢复截图后两工作树干净。
+- Go 全量、vet、模块校验、166 项 Vitest、26 项 Node 发行脚本、32 项 macOS Python 测试、PowerShell 本机签名夹具及 actionlint 通过。首轮 Go 在生产前端尚未生成时启动，构建后重跑通过。Go 开发和生产源码、三个架构的二进制以及 npm 完整和生产依赖审计均未报告已知漏洞。合成 PFX 专项在 macOS 使用仅供夹具的密钥存储模式通过。
+- Windows 原生安装和 WebView2、Intel Mac 原生运行、当前批次 GitHub 打包与 CI、正式签名和公证、正式附件和签名版在线升级、授权公网片源联调仍待验收。GitHub 最新通过的打包源码仍为 `05d723ba814e95d0aad784112a9e773dd8384f45`，签名环境与 Release 数量均为 0。
+- 主工作区 `build/bin/qa-release-source-81/packages/windows/` 和 `build/bin/qa-release-source-81/packages/macos/` 各含 `SHA256SUMS.txt`。浏览器、原生和 SHA-256 日志在 `build/bin/qa-release-source-81/`，升级在 `build/bin/qa-release80-upgrade81/`。[BMad 记录](../_bmad-output/plan-e13-local-candidate81-packages.md)
