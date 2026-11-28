@@ -1392,3 +1392,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 旧脚本在同一轮下载的 11 个附件全部匹配时，即使 GitHub 公开频道已切换也报成功。现在处理完下载后再次读取同一公开频道，重新核对发布记录，按附件名称匹配本轮实际下载的 ID，并重新解析远程标签到构建提交。
 - 离线夹具覆盖频道切换、相同字节但换用新 ID 的附件、公开频道返回 404 和远程标签移动。四种异常都在发出完整附件请求后拒绝整体验收。附件顺序变化可通过。
 - Node 22 和 Node 26 各通过 19 项发行测试。.67.2 的两份原始 GitHub Actions ZIP 及其中 13 项、.73 本地两平台 13 项 SHA-256 均复验通过。公开稳定版端点返回 404，仓库发布列表为空。签名版公开下载和桌面在线升级仍待正式验收。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) · [Git 标签 API](https://docs.github.com/en/rest/git/refs#get-a-reference) · [BMad](../_bmad-output/plan-e13-recheck-public-release-after-download.md)
+
+## E00 最小窗口键盘与鼠标操作复验（2026-11-28）
+
+- 同一生产前端在 1180×720 下验证十个界面。100% 和 220% 各从独立页面执行键盘与鼠标操作。鼠标路径以滚轮进入视口并检查点击命中。设置核对播放分类选中和标题进入视口，弹幕核对返回播放。禁止滚轮到达评论输入的对照夹具按预期失败。
+- Chromium 和 WebKit 各通过 42 项，无重试，包含十个界面的两档缩放和检查更新限流用例各两轮。每轮留存十个界面的两档窗口截图。前端类型检查和生产构建通过。Go 生产标签漏洞扫描与 npm 生产依赖审计均未报告已知漏洞。
+- Apple Silicon Wails 隔离测试应用包含同样的 69 个前端文件字节，实测窗口为 1180×720。将设置中的缩放调至界面上限 150%，实际鼠标从外观进入播放设置，再返回推荐页并立即观看。正常退出，隔离 SQLite 完整性为 `ok`。220% 旧配置的十场景本轮由浏览器验证。[BMad](../_bmad-output/plan-e00-minimum-window-pointer.md)

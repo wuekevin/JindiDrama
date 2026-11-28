@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { controlsTabKey, expect, test } from './fixtures'
 
 const width = 1180
@@ -12,12 +12,40 @@ const scenes = [
   ['详情', '/#/drama/d1', 'continue', watch],
   ['播放', '/#/watch/d1/32?paused', 'toggle', (page: Page) => expect(page.getByTestId('player')).toHaveAttribute('data-state', 'playing')],
   ['评论', '/#/watch/d1/32?paused&panel=comments', 'comment-input', (page: Page) => expect(page.getByTestId('comment-input')).toHaveValue('compact')],
-  ['弹幕', '/#/watch/d1/32?paused&panel=danmaku', 'danmaku-back', (page: Page) => expect(page.getByTestId('danmaku-back')).toHaveCount(0)],
+  ['弹幕', '/#/watch/d1/32?paused&panel=danmaku', 'danmaku-back', async (page: Page) => {
+    await expect(page.getByTestId('danmaku-back')).toHaveCount(0)
+    await expect(page.getByTestId('page-watch')).toBeVisible()
+  }],
   ['收藏', '/#/favorites', 'edit-manage', showed('select-all')],
   ['历史', '/#/history', 'resume', watch],
   ['登录', '/#/login', 'submit', showed('err-phone')],
-  ['设置', '/#/settings', 'snav-playback', showed('decode-mode')],
+  ['设置', '/#/settings', 'snav-playback', async (page: Page) => {
+    await expect(page.getByTestId('snav-playback')).toHaveClass(/\bon\b/)
+    await expect(page.locator('#sec-playback h2')).toBeInViewport()
+  }],
 ] as const
+
+async function clickWithWheel(page: Page, action: Locator) {
+  await expect(action).toBeEnabled()
+  let point = { x: 0, y: 0 }
+  await expect.poll(async () => {
+    const hit = await action.evaluate((element) => {
+      const bounds = element.getBoundingClientRect()
+      const x = bounds.x + bounds.width / 2
+      const y = bounds.y + bounds.height / 2
+      return { x, y, reachable: element.contains(document.elementFromPoint(x, y)) }
+    })
+    point = { x: hit.x, y: hit.y }
+    if (!hit.reachable) {
+      await page.mouse.move(hit.x, Math.max(height / 3, Math.min(height - 30, hit.y)))
+      const distance = hit.y - height / 2
+      const step = Math.max(320, Math.abs(distance))
+      await page.mouse.wheel(0, distance < 0 ? -step : step)
+    }
+    return hit.reachable
+  }, { message: 'The control must be reachable by mouse at the minimum window size' }).toBe(true)
+  await page.mouse.click(point.x, point.y)
+}
 
 for (const dpi of [100, 220]) {
   for (const [name, route, actionId, verify] of scenes) {
@@ -60,8 +88,17 @@ for (const dpi of [100, 220]) {
       }
       await page.screenshot({ path: testInfo.outputPath('minimum-window.png') })
 
-      if (dpi === 100) await action.click()
-      else if (actionId !== 'comment-input') await page.keyboard.press('Enter')
+      if (actionId === 'comment-input') await page.keyboard.type('compact')
+      else await page.keyboard.press('Enter')
+      await verify(page)
+
+      // Hash routes can reuse the modified view. Start the pointer path in a fresh document.
+      await page.goto('about:blank')
+      await page.goto(route)
+      if (actionId === 'toggle') {
+        await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'paused')
+      }
+      await clickWithWheel(page, action)
       if (actionId === 'comment-input') await page.keyboard.type('compact')
       await verify(page)
     })
