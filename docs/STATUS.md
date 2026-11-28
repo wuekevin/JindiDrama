@@ -1279,3 +1279,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 修正最小工作区 220% 下首页轮播的标题裁切、箭头遮挡和分页圆点重叠。窄布局为标题、按钮和分页保留各自空间，并允许纵向滚动。默认首页与此前同引擎截图逐字节一致，同批十张默认页截图中有 10 张字节一致。
 - 两个浏览器各 21 项最小窗口专项一次通过。十个界面覆盖默认缩放和 220%，检查实际 Tab 路径、窗口内点击范围、鼠标或键盘操作结果以及内层横向裁切。Chromium 全量 430 项一次通过，WebKit 全量 430 项一次通过。前端构建和类型检查、Vitest 128 项、Go 全量和 vet、Windows x64 交叉编译通过。
 - 上述修复晚于 .67 双平台归档。Windows、Intel Mac 原生和当前源码的 GitHub 托管验收待运行。 主工作区日志位于 `build/bin/qa-minimum-window/`。[BMad](../_bmad-output/plan-e00-minimum-desktop-window.md)
+
+## E00 macOS 启动窗口适配可用桌面（2026-11-28）
+
+- .68 在 1920×960 可用工作区内打开 1448×1086 窗口。修复后的 Apple Silicon .69 初始窗口为 1448×960，四边均位于可用工作区内。启动时读取 AppKit 主屏幕可用宽高，默认设计为 1448×1086，最小尺寸为 1180×720。[AppKit 可用工作区](https://developer.apple.com/documentation/appkit/nsscreen/visibleframe)
+- .69 在最小窗口成功打开设置并正常退出，SQLite 完整性通过。前端摘要与 .68 一致，Go 全量与 vet、Windows x64 交叉编译通过。本轮为本机 Apple Silicon 验收，Windows 原生工作区与 Intel Mac 修复版待验证。 主工作区证据位于 `build/bin/qa-startup-work-area/`。[BMad](../_bmad-output/plan-e00-macos-startup-work-area.md)

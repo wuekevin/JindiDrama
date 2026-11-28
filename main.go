@@ -71,12 +71,13 @@ func main() {
 	)
 	var startupState atomic.Uint32
 	var desktopContext context.Context
+	width, height := startupWindowSize(desktopWorkArea())
 	err = wails.Run(&options.App{
 		Title:            "金帝短剧",
-		Width:            1448,
-		Height:           1086,
-		MinWidth:         1180,
-		MinHeight:        720,
+		Width:            width,
+		Height:           height,
+		MinWidth:         minimumWindowWidth,
+		MinHeight:        minimumWindowHeight,
 		Frameless:        true,
 		AssetServer:      assetOptions,
 		BackgroundColour: &options.RGBA{R: 15, G: 8, B: 9, A: 1},
