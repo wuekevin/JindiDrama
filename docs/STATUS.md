@@ -1406,3 +1406,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 三个体系结构的嵌入文件表逐项匹配 69 个生产前端文件及 5 个目录。Chromium 和 WebKit 各 434 项，Vitest 135 项，类型检查与生产构建、Go 全量和 vet、Node 发行脚本 19 项、Python 19 项及发行源码夹具通过。Go 生产源码、三种程序二进制和 npm 依赖扫描未报告已知漏洞。
 - Apple Silicon 从原始 ZIP 实际启动、退出并验证活动 WAL 回滚。隔离 .67.2 资料副本从第 80 集 12 秒续看，原资料摘要一致。片尾换画质保持 100% 和重播，保存的 360×640 末帧与 .73 验证结果逐字节一致。重播推进并保存进度。用原始程序请求 GitHub，稳定和预发布分别显示「暂无正式发布版本」及「暂无可用发布版本」，均无下载安装入口。退出后 SQLite 完整性和预发布选择回读通过。
 - 交付目录再次用两种校验工具复算 Windows 7 项和 macOS 6 项 SHA-256。Windows 为未正式签名测试包。macOS 使用独立测试应用标识与临时签名，已在 Apple Silicon 原生运行。本批的 GitHub 双平台打包、Windows 与 Intel Mac 原生回归及 Actions 下载复验待测试分支授权。正式签名和公证、签名版联网升级及真实授权片源也待验收。主工作区的 `build/bin/qa-release-source-74/` 保存提交、前端摘要、内嵌文件校验和实际回归记录。[BMad](../_bmad-output/plan-e13-local-candidate74-packages.md)
+
+## E13 macOS 正式归档逐架构签名复验（2026-11-28）
+
+- 正式模式用系统 `codesign` 验证解包后的 Developer ID Application 签名。分别读取 arm64 和 x86_64 的签名描述，核对加固运行时及安全时间戳。系统本地签名时间不能代替安全时间戳。每个架构的通过记录单独保留在工作流日志中。验签通过后继续检查公证票据和系统分发策略。[Apple 签名证书与时间戳](https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates) · [BMad](../_bmad-output/plan-e13-macos-archive-release-signatures.md)
+- Python 签名和桌面冒烟 20 项、Node 发行工具 19 项通过。夹具覆盖缺少加固运行时或仅有本地签名时间的 Intel 切片，以及公证票据和系统策略失败。用 Apple Silicon 实际解包 .74 原始 Universal ZIP，普通验签通过，正式模式在 Developer ID 证书检查拒绝了临时签名。双架构本机签名夹具也确认系统输出中的加固运行时可识别，缺少安全时间戳时会被拒绝。实际 Developer ID 签名和 Apple 公证仍待验收。

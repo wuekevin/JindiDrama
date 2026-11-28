@@ -111,19 +111,42 @@ def verify_database(profile, probe, output):
                    stdout=output, stderr=subprocess.STDOUT)
 
 
+def verify_release_slices(app, output):
+    for architecture in ("arm64", "x86_64"):
+        result = subprocess.run(
+            ["codesign", "--display", "--verbose=4", "--architecture", architecture, app],
+            timeout=60, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        output.write(result.stdout)
+        result.check_returncode()
+        flags = re.search(rb"(?m)^CodeDirectory [^\r\n]*\bflags=0x[0-9a-fA-F]+\(([^)]*)\)", result.stdout)
+        if not flags or b"runtime" not in flags[1].split(b","):
+            raise RuntimeError(f"Archived app is missing Hardened Runtime on {architecture}")
+        if not re.search(rb"(?m)^Timestamp=[ \t]*\S", result.stdout):
+            raise RuntimeError(f"Archived app is missing a secure timestamp on {architecture}")
+        print(f"Archived {architecture} signature passed Hardened Runtime and secure timestamp checks", flush=True)
+
+
 def verify_archive_signature(app, release, output):
-    commands = [["codesign", "--verify", "--deep", "--strict", app]]
+    verify = ["codesign", "--verify", "--deep", "--strict"]
     if release:
-        commands.append(["xcrun", "stapler", "validate", app])
-        policy_tool = pathlib.Path("/usr/bin/syspolicy_check")
-        if policy_tool.is_file():
-            commands.append([str(policy_tool), "distribution", app])
-        else:
-            commands.append(["/usr/sbin/spctl", "--assess", "--type", "execute", "--verbose=2", app])
-    for command in commands:
-        subprocess.run(command, check=True, timeout=60, stdout=output, stderr=subprocess.STDOUT)
-    if release:
-        print("Archived app passed macOS distribution policy assessment", flush=True)
+        # Match the Developer ID Application certificate type checked before notarization.
+        verify.append("-R=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists"
+                      " and certificate leaf[field.1.2.840.113635.100.6.1.13] exists")
+    subprocess.run([*verify, app], check=True, timeout=60, stdout=output, stderr=subprocess.STDOUT)
+    if not release:
+        return
+
+    verify_release_slices(app, output)
+    subprocess.run(["xcrun", "stapler", "validate", app],
+                   check=True, timeout=60, stdout=output, stderr=subprocess.STDOUT)
+    policy_tool = pathlib.Path("/usr/bin/syspolicy_check")
+    if policy_tool.is_file():
+        policy = [str(policy_tool), "distribution", app]
+    else:
+        policy = ["/usr/sbin/spctl", "--assess", "--type", "execute", "--verbose=2", app]
+    subprocess.run(policy, check=True, timeout=60, stdout=output, stderr=subprocess.STDOUT)
+    print("Archived app passed macOS distribution policy assessment", flush=True)
 
 
 def run_app(executable, helper, database_probe, profile, output, timeout, version, arch):
