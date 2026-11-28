@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.82`，打包源提交为 `19ad5aad6a7779f82d412396822997619f8fa24b`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-29，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261129.83`，打包源提交为 `ee7087647a24d8428d51bc23d874e5111ef5a18c`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .83 本地打包 | 两平台 SHA-256 共 13 项，前端与已验证的 .82 一致，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-83/packages/` |
 | .82 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 451 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-82/packages/` |
 | .81 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 443 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-81/packages/` |
 | .80 本地打包 | 两平台 SHA-256 共 13 项，Chromium 和 WebKit 各通过 442 项，Apple Silicon 启动、回滚和旧资料续看通过 | 主工作区 `build/bin/qa-release-source-80/packages/` |
@@ -1829,3 +1830,13 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Go 测试核对首页、搜索、分类清单、分类分页和详情的实际请求，覆盖数组、缺少右括号的键、前导空格、NUL 以及与保留键无关的参数。由旧指纹计算的剧目 ID 可以正常读取详情。Go 全量、vet、Provider 与 App 竞态、Windows x64 交叉编译通过。
 - Apple Silicon 隔离 Wails 和本机 HTTPS 验证搜索、分类选择、详情，保留的运营参数逐项匹配。与 .82 原包核对 69 个前端文件一致。SQLite 完整性为 `ok`。这项修改晚于 .82，跨平台成品与授权公网片源仍待验收。
 - 主工作区 `build/bin/qa-cms-query-aliases/` 保存复现、Go 回归和原生请求。[BMad 记录](../_bmad-output/plan-e12-cms-query-aliases.md)
+
+## E13 .83 累计测试包与本机验收（2026-11-29）
+
+- 从隔离发行提交 `ee7087647a24d8428d51bc23d874e5111ef5a18c` 构建 `v0.1.0-smoke.20261129.83`。这批包含苹果 CMS 固定筛选冲突与保留参数别名两项 Go 修复。本地测试引用为 `codex/smoke-20261129-83`。
+- Windows x64 安装版 22.59 MiB、便携版 32.49 MiB，macOS Universal ZIP 41.00 MiB。安装器主程序与便携版逐字节一致，WebView2 引导程序与锁定的 Wails 模块一致。macOS arm64 和 x86_64 最低系统版本均为 macOS 13.0。Windows 7 项、macOS 6 项，分别用项目工具和系统 SHA-256 复验。
+- 从 .83 锁文件重新生成生产前端，摘要为 `c4edd8a1863f4b20ae232b9345b7e3726df014a4c764d5782bcc5e0d0eb16832`，与 .82 双浏览器回归输入一致。三种架构各核对 69 个内嵌文件。前端源码、锁文件和发行脚本与 .82 对应文件无差异。Chromium 和 WebKit 各 451 项沿用 .82 的已核对报告。当前提交重新执行 166 项 Vitest。
+- Apple Silicon 从原始 ZIP 启动、退出，处理 SQLite 活动 WAL 回滚并保留已提交记录。用 .67.2 的资料副本续看第 80 集，启动 2.092 秒后首个播放采样为 00:12，并实测继续播放至 00:13。用原包验证了片源不可用时的错误和重试。两项修复的成功路径由当前 Go 回归和此前各自的隔离 Wails HTTPS 测试覆盖。原包成功路径的授权公网源联调待完成。正式 macOS 验收入口在启动前拒绝临时签名归档。Windows 测试程序没有 Authenticode 签名。
+- Go 全量、vet、竞态和模块校验通过。26 项 Node 发行测试、32 项 macOS Python 测试和 actionlint 通过。Go 首轮与 Wails 打包并行，遇到临时 Windows 资源文件被清理。打包后单独执行普通测试和 vet。首次全量竞态构建因本机空间不足中止，清理重复验收产物并先单独跑 App 竞态测试，随后全量通过。Go 开发及生产源码、三架构二进制以及 npm 完整及生产依赖审计未报告已知漏洞。
+- .83 仍待 Windows 与 Intel Mac 原生验收、GitHub 打包及 CI、正式签名公证与签名更新、授权公网片源联调。查询时签名环境与 Release 数量均为 0。最近通过 GitHub 三架构验收的批次为 [.67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113)。
+- 主工作区 `build/bin/qa-release-source-83/` 保存两平台 SHA-256 清单、前端复用核对和原生证据。[BMad 记录](../_bmad-output/plan-e13-local-candidate83-packages.md)
