@@ -1731,3 +1731,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Chromium 与 WebKit 各通过相同的 442 项端到端用例，每项首轮通过，运行前后各自的前端摘要一致，两份测试工作树恢复后均干净。Go 全量测试、vet、模块校验、166 项 Vitest、26 项 Node 发行脚本测试、29 项 macOS Python 测试、Windows 签名的本机 PowerShell 夹具和 actionlint 均通过。
 - 正式 macOS 验收入口在启动前按预期拒绝临时签名的测试归档。Go 源码、三套二进制扫描及 npm 生产依赖审计均未报告已知漏洞。Windows 原生安装和 WebView2、Intel Mac 原生验收、当前批次 GitHub 打包与 CI、正式签名公证、公开附件校验、签名版在线升级和授权公网片源联调仍待完成。
 - 主工作区 `build/bin/qa-release-source-80/` 保存浏览器报告、SHA-256 复验和原生运行日志。 · [BMad 记录](../_bmad-output/plan-e13-local-candidate80-packages.md)
+
+## E02 片源搜索空结果引导（2026-11-29）
+
+- 原版浏览器复现 CMS 搜索无结果时仍提示查看热搜。现在普通关键词搜索可直接查看全部短剧，退出本地片库筛选或清除完结状态筛选时保留原关键词。直接打开同时带有本地片库和完结参数的链接，清除筛选时也会移除未生效的完结参数。未筛选的空目录页保留分页，演示目录空态继续提供热搜提示。
+- 前端类型和生产构建、166 项 Vitest 通过。Chromium、WebKit 各通过 45 项搜索和目录回归。同一普通关键词空态在 1448×1086 默认窗口和 1180×720、220% 缩放下截图。对照 02 搜索设计稿，核对标题、关键词强调、筛选控件、最近搜索和主内容区位置。原稿提供有结果页面，空态沿用项目现有信息布局。
+- 本次修复晚于 .80 打包提交。当前 GitHub 默认分支仍为 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`。只读复核显示签名环境、仓库级 Actions secrets 和 Release 均为 0。
+- 主工作区 `build/bin/qa-cms-search-empty/` 保存测试和截图。[BMad 记录](../_bmad-output/plan-e02-cms-search-empty.md)

@@ -169,6 +169,9 @@ async function setupCMSPages(page: Page, supportsCompletion = false) {
           if (document.body.dataset.directoryOffline === '1') {
             throw new Error('苹果 CMS 目录暂不可用')
           }
+          if (document.body.dataset.directoryEmpty === '1') {
+            return { entries: [], page, hasMore: false }
+          }
           entries = page === 1 ? Array.from({ length: 6 }, (_, index) => row(index + 1, '潮汐来信' + (index ? ' ' + (index + 1) : '')))
             : [row(7, '岸边灯塔'), row(8, '归航时刻'), row(9, '港口旧事')]
         } else if (keyword === '海岛') {
@@ -180,10 +183,10 @@ async function setupCMSPages(page: Page, supportsCompletion = false) {
         } else if (keyword === '慢速' && page === 2) {
           await new Promise<void>((resolve) => { state.release = resolve })
           entries = [row(12, '过期的第二页')]
-        } else if (keyword !== '无结果' || page === 1) {
+        } else if (keyword !== '找不到' && (keyword !== '无结果' || page === 1)) {
           entries = [row(13, keyword + '的第一页')]
         }
-        return { entries, page, hasMore: page === 1 && keyword !== '新词' }
+        return { entries, page, hasMore: page === 1 && keyword !== '新词' && keyword !== '找不到' }
       },
     } } } })
   }, supportsCompletion)
@@ -191,6 +194,52 @@ async function setupCMSPages(page: Page, supportsCompletion = false) {
 
 const cmsPageCalls = (page: Page) => page.evaluate(() => (window as CMSWindow).cmsPageFixture?.calls)
 const searchRoute = (keyword: string, page?: number) => '/#/search?q=' + encodeURIComponent(keyword) + (page ? '&page=' + page : '')
+
+test('CMS search empty actions match the source and keep the keyword when clearing a filter', async ({ page }, testInfo) => {
+  await setupCMSPages(page, true)
+  const empty = page.getByTestId('empty')
+  await page.goto(searchRoute('找不到'))
+  await expect(empty).toContainText('换个关键词')
+  await expect(empty).not.toContainText('热搜')
+  const browseAll = empty.getByRole('button', { name: '查看全部短剧' })
+  if (testInfo.project.name === 'webkit') {
+    await page.screenshot({ path: testInfo.outputPath('cms-search-empty-default.png') })
+    await page.setViewportSize({ width: 1180, height: 720 })
+    await page.locator('html').evaluate(html => { html.style.setProperty('--user-zoom', '2.2') })
+    await browseAll.scrollIntoViewIfNeeded()
+    await expect(browseAll).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: testInfo.outputPath('cms-search-empty-220.png') })
+  }
+  await browseAll.click()
+  await expect(page).toHaveURL(/#\/search$/)
+  await expect(page.getByText('潮汐来信', { exact: true })).toBeVisible()
+  await expect(page.getByText('本地海岛短剧', { exact: true })).toBeVisible()
+
+  await page.goto(searchRoute('新词') + '&kind=' + encodeURIComponent('本地片库') + '&status=finished')
+  await expect(empty).toContainText('换个关键词')
+  const clear = empty.getByRole('button', { name: '清除筛选' })
+  if (testInfo.project.name === 'webkit') {
+    await page.locator('html').evaluate(html => { html.style.setProperty('--user-zoom', '2.2') })
+    await clear.scrollIntoViewIfNeeded()
+    await expect(clear).toBeInViewport({ ratio: 1 })
+  }
+  await clear.click()
+  await expect(page).toHaveURL(searchRoute('新词'))
+  await expect(page.getByTestId('result-card')).toContainText('新词的第一页')
+
+  await page.goto(searchRoute('空白') + '&status=ongoing')
+  await expect(empty).not.toContainText('热搜')
+  await empty.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page).toHaveURL(searchRoute('空白'))
+  await expect(page.getByTestId('result-card')).toContainText('空白的第一页')
+
+  await page.evaluate(() => {
+    document.body.dataset.directoryEmpty = '1'
+    window.location.hash = '#/search?page=2'
+  })
+  await expect(empty).toHaveText('本页暂无短剧')
+  await expect(page.getByRole('button', { name: '上一页' })).toBeVisible()
+})
 
 test('CMS completion filters use upstream pagination and isolate failed pages', async ({ page }, testInfo) => {
   await setupCMSPages(page, true)

@@ -6,6 +6,7 @@ test.describe('02 搜索结果', () => {
   test('kind filter, status filter, empty state', async ({ page }) => {
     await page.getByTestId('kind-AI剧').click(); await expect(page.getByTestId('result-card')).toHaveCount(1)
     await page.getByTestId('status-finished').click(); await expect(page.getByTestId('empty')).toBeVisible()
+    await expect(page.getByTestId('empty')).toContainText('查看热搜关键词')
   })
   test('sort by new puts d16 first', async ({ page }) => { await page.getByTestId('sort-new').click(); await expect(page.getByTestId('result-card').first()).toContainText('AI替嫁') })
   test('hot word search; history add/remove/clear', async ({ page }) => {

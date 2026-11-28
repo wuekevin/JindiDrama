@@ -301,9 +301,11 @@ function selectGenre(value: string) {
 }
 function selectKind(value: string) {
   if (!value && cmsCompletion.value) return selectCompletion(cmsCompletion.value)
-  return patch(value === '本地片库'
-    ? { kind: value, status: undefined, page: undefined }
-    : { kind: value || undefined, page: undefined })
+  const changes = { kind: value || undefined, page: undefined }
+  if (value === '本地片库' || kind.value === '本地片库') {
+    return patch({ ...changes, status: undefined })
+  }
+  return patch(changes)
 }
 const showCompletionFilters = computed(() => kind.value !== '本地片库' && (isDemo.value || canFilterCMSCompletion.value))
 function selectCompletion(value: 'finished' | 'ongoing') {
@@ -317,6 +319,11 @@ const kinds = computed(() => isDemo.value ? [
   { k: '', l: '全部', i: null },
   { k: '本地片库', l: '本地片库', i: BookOpen },
 ] : [])
+const emptySearchHint = computed(() => {
+  if (discoveryTitle.value) return
+  if (isDemo.value) return '换个关键词，或查看热搜关键词'
+  if (q.value.trim()) return '换个关键词再试。'
+})
 const sorts = [{ k: 'hot', l: '最热' }, { k: 'new', l: '最新' }, { k: 'rating', l: '评分最高' }]
 const kindTone = (k: string) => (k === '漫剧' ? 'purple' : k === 'AI剧' ? 'blue' : 'red')
 const go = (t: string) => {
@@ -364,10 +371,12 @@ const watchIt = (id: string) => router.push(playbackRoute(id, 1, true))
       <EmptyState v-else-if="invalidCMSGenre" title="片源目录没有这个分类">
         <BaseButton variant="outline" @click="selectGenre('')">查看全部分类</BaseButton>
       </EmptyState>
-      <EmptyState v-else-if="state === 'empty'" :title="cmsPagination && (cmsFallback?.page ?? cmsPage) > 1 ? '本页暂无短剧' : feed ? '暂无短剧' : browseTopics && !cmsTopics && topic && !knownTopic ? '目录没有这个题材' : '没有找到相关短剧'" :hint="discoveryTitle ? undefined : '换个关键词，或查看热搜关键词'">
+      <EmptyState v-else-if="state === 'empty'" :title="cmsPagination && (cmsFallback?.page ?? cmsPage) > 1 ? '本页暂无短剧' : feed ? '暂无短剧' : browseTopics && !cmsTopics && topic && !knownTopic ? '目录没有这个题材' : '没有找到相关短剧'" :hint="emptySearchHint">
         <BaseButton v-if="cmsTopics && selectedGenre" variant="outline" @click="selectGenre('')">查看全部分类</BaseButton>
         <BaseButton v-else-if="cmsCompletion" variant="outline" @click="selectCompletion(cmsCompletion)">清除筛选</BaseButton>
-        <BaseButton v-else-if="!discoveryTitle || browseTopics && !cmsTopics && topic" variant="outline" @click="browseTopics ? patch({ topic: undefined, page: undefined }) : router.push({ name: 'search' })">清除筛选</BaseButton>
+        <BaseButton v-else-if="!isDemo && !discoveryTitle && kind === '本地片库'" variant="outline" @click="selectKind('')">清除筛选</BaseButton>
+        <BaseButton v-else-if="!isDemo && !discoveryTitle && q.trim()" variant="outline" @click="router.push({ name: 'search' })">查看全部短剧</BaseButton>
+        <BaseButton v-else-if="(isDemo && !discoveryTitle) || (browseTopics && !cmsTopics && topic)" variant="outline" @click="browseTopics ? patch({ topic: undefined, page: undefined }) : router.push({ name: 'search' })">清除筛选</BaseButton>
       </EmptyState>
       <ul v-else class="list">
         <li v-for="d in shown" :key="`${d.providerOnly ? 'catalog' : 'local'}:${d.id}`" class="item" data-testid="result-card">
