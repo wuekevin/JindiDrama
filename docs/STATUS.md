@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.74`，打包源提交为 `f4bd6bb738555774b52f82cc46fc5b69deaf9b0b`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.75`，打包源提交为 `bcc3c8860aaeb721ffd0ecf74adad8757fb0006e`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .75 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 实际启动、回滚、旧资料续看及 GitHub 更新检查通过 | 主工作区 `build/bin/smoke-20261128.75/` |
 | .74 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、回滚、旧资料续看和 GitHub 空频道实读通过 | 主工作区 `build/bin/smoke-20261128.74/` |
 | .73 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、回滚、旧资料续看和片尾重播通过 | 主工作区 `build/bin/smoke-20261128.73/` |
 | .72 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、窗口、活动 WAL 回滚及旧资料续看通过 | 主工作区 `build/bin/smoke-20261128.72/` |
@@ -1473,3 +1474,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 检查和下载现在能识别未带限流响应头但 JSON 消息明确提示二级限流的 GitHub 403。两者共用已有等待时间。错误正文最多两秒、超过 8 KiB 即停止识别，普通权限拒绝保持原提示，上游内容不会进入界面。取消下载时保留取消状态。[GitHub REST API 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit) · [BMad](../_bmad-output/plan-e13-github-secondary-rate.md)
 - Go 全量、vet、更新与 App 竞态、Windows x64 App 测试程序交叉编译通过。受控 HTTP 覆盖预发布直接限流、超长分块响应、正文停滞和取消。
 - Apple Silicon 隔离桌面用本机 HTTP 夹具区分普通 403 与二级限流 403。普通拒绝后立即重查成功，下载二级限流在等待期内阻止检查和下载。61.36 秒后成功保存 42,967,934 字节的 .74 macOS 测试归档，SHA-256 匹配原清单，隔离标记完整。内嵌 69 个生产前端文件逐字节一致，正常退出后 SQLite 完整性为 `ok`。当前候选的 Windows 和 Intel Mac 原生验收及签名版公开升级仍待完成。
+
+## E13 .75 累计双平台本地测试候选（2026-11-28）
+
+- 从独立发行提交 `bcc3c8860aaeb721ffd0ecf74adad8757fb0006e` 打包 `v0.1.0-smoke.20261128.75`，纳入苹果 CMS 详情及目录恢复、GitHub 更新限流及正式交付复验。Windows 安装包 22.59 MiB，x64 便携版 32.48 MiB，macOS Universal ZIP 40.98 MiB。NSIS 封装内的 x64 主程序与便携版字节一致，卸载器和 WebView2 引导程序通过核对。macOS ZIP 含 Apple Silicon 与 Intel 两个切片，最低均为 macOS 13.0。macOS 首次编译遇到磁盘不足，保留已校验的 Windows 包后用同一源码与前端摘要重跑通过。
+- Windows 7 项与 macOS 6 项 SHA-256 在最终本地目录均由项目工具和 `shasum` 复算通过。三个架构各内嵌相同的 69 个前端文件和 5 个目录。Chromium、WebKit 的设置、片源目录和播放专项各 140 项，Vitest 135 项、类型检查、生产构建、Go 全量及 vet、Node 发行测试 20 项和 Python 25 项通过。工作流静态检查和发行源码夹具通过。生产源码、三种二进制与 npm 依赖扫描未报告已知漏洞。
+- Apple Silicon 使用原始 .75 ZIP 验证实际启动、正常退出和活动 WAL 回滚。用隔离的 .67.2 数据副本从第 80 集 12 秒续看，原数据摘要未变。实际查询 GitHub 稳定与预发布频道，均无下载项。测试后 SQLite 完整性为 `ok`。
+- 本地 Windows 成品待正式签名，macOS 使用测试应用标识和临时签名。Windows 和 Intel Mac 原生、当前候选的 GitHub 托管验收、正式签名及公证、签名版在线升级和真实授权片源仍待完成。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
