@@ -526,23 +526,25 @@ jobs:
       - name: generate release notes
         shell: bash
         run: node scripts/package-release-notes.mjs "$PACKAGE_DIR"
-      - name: generate SHA-256 checksums
+      - name: generate SHA-256 from native verification
+        if: inputs.mode == 'release'
         shell: bash
         run: |
-          if [[ "$PACKAGE_MODE" == release ]]; then
-            case "$RUNNER_OS" in
-              Windows) platform=windows ;;
-              macOS) platform=macos ;;
-              *) echo 'Unsupported release packaging OS'; exit 1 ;;
-            esac
-            node scripts/package-checksums.mjs --generate-tested "$platform" "$PACKAGE_DIR"
-          else
-            node scripts/package-checksums.mjs "$PACKAGE_DIR"
-          fi
+          case "$RUNNER_OS" in
+            Windows) platform=windows ;;
+            macOS) platform=macos ;;
+            *) echo 'Unsupported release packaging OS'; exit 1 ;;
+          esac
+          node scripts/package-checksums.mjs --generate-tested "$platform" "$PACKAGE_DIR"
+      - name: generate SHA-256 checksums
+        if: inputs.mode == 'smoke'
+        shell: bash
+        run: node scripts/package-checksums.mjs "$PACKAGE_DIR"
       - name: list output
         shell: bash
         run: ls -la "$PACKAGE_DIR"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: upload platform package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ inputs.mode == 'release' && format('release-{0}-attempt-{1}', matrix.os, github.run_attempt) || format('package-{0}-attempt-{1}', matrix.os, github.run_attempt) }}
           if-no-files-found: error

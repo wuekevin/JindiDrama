@@ -196,7 +196,8 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
       'sign application and installer (windows release)',
       'verify installer and WebView2 startup (windows)',
       'generate release notes',
-      'generate SHA-256 checksums',
+      'generate SHA-256 from native verification',
+      'upload platform package',
     ]],
     ['package-release (macos-latest)', [
       'verify distribution source history',
@@ -210,7 +211,8 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
       'zip (macos)',
       'verify archived desktop startup (macos)',
       'generate release notes',
-      'generate SHA-256 checksums',
+      'generate SHA-256 from native verification',
+      'upload platform package',
     ]],
     ['verify-windows-download', ['verify downloaded Windows packages']],
     ['verify-macos-intel', ['verify the downloaded Universal archive on Intel']],
@@ -248,8 +250,17 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   const checkPublished = (data) => checkRelease(data, { published: true })
   const validDraft = await checkDraft(draft)
   assert.equal(validDraft.status, 0, validDraft.stderr)
+  const legacyChecksumsJobs = (jobIndex) => jobs.map((job, index) => index !== jobIndex ? job : {
+    ...job, steps: job.steps.map((step) => step.name === 'generate SHA-256 from native verification'
+      ? { ...step, name: 'generate SHA-256 checksums' } : step),
+  })
+  for (const jobIndex of [0, 1]) {
+    const legacy = await checkDraft(draft, { releaseJobs: legacyChecksumsJobs(jobIndex) })
+    assert.equal(legacy.status, 1, legacy.stdout)
+    assert.match(legacy.stderr, /Expected one release step named generate SHA-256 from native verification/)
+  }
   assert.match(validDraft.stdout, /matches all 11 handoff files/)
-  assert.match(validDraft.stdout, /build 12345 attempt 2 matches all 5 successful release jobs and 25 required steps/)
+  assert.match(validDraft.stdout, /build 12345 attempt 2 matches all 5 successful release jobs and 27 required steps/)
   assert.match(validDraft.stdout, /artifact 321 matches the original ZIP and all 11 handoff files/)
   const missingOrigin = await checkDraft(draft, { tagResponses: { [refURL]: { status: 404 } } })
   assert.equal(missingOrigin.status, 1, 'The local mirror must not stand in for GitHub')
@@ -331,18 +342,37 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
     assert.match(rejected.stderr, /Release job assemble-release must have succeeded/)
   }
   assert.match(validDraft.stdout, new RegExp('GitHub release tag .* matches build commit ' + sha))
-  for (const jobIndex of [0, 1]) {
+  for (const [jobIndex, nativeStartup] of [
+    [0, 'verify installer and WebView2 startup (windows)'],
+    [1, 'verify archived desktop startup (macos)'],
+  ]) {
     const original = jobs[jobIndex]
-    for (const gate of ['verify frontend release regressions', 'verify native Go release regressions', 'verify built frontend digest', 'generate release notes']) {
+    for (const gate of [
+      'verify frontend release regressions', 'verify native Go release regressions', 'verify built frontend digest',
+      nativeStartup, 'generate release notes', 'generate SHA-256 from native verification', 'upload platform package',
+    ]) {
       const omitted = original.steps.filter((step) => step.name !== gate)
       const failed = original.steps.map((step) => step.name === gate ? { ...step, conclusion: 'failure' } : step)
       const skipped = original.steps.map((step) => step.name === gate ? { ...step, conclusion: 'skipped' } : step)
-      for (const steps of [omitted, failed, skipped]) {
+      const duplicate = [...original.steps, original.steps.find((step) => step.name === gate)]
+      for (const steps of [omitted, failed, skipped, duplicate]) {
         const releaseJobs = jobs.map((job, index) => index === jobIndex ? { ...job, steps } : job)
         const rejected = await checkDraft(draft, { releaseJobs })
         assert.equal(rejected.status, 1, rejected.stdout)
-        assert.match(rejected.stderr, new RegExp(gate))
+        assert.ok(rejected.stderr.includes(gate), rejected.stderr)
       }
+    }
+    for (const [gate, prerequisite] of [
+      ['generate SHA-256 from native verification', nativeStartup],
+      ['generate SHA-256 from native verification', 'generate release notes'],
+      ['upload platform package', 'generate SHA-256 from native verification'],
+    ]) {
+      const prior = original.steps.find((step) => step.name === prerequisite)
+      const steps = original.steps.map((step) => step.name === gate ? { ...step, number: prior.number - 1 } : step)
+      const releaseJobs = jobs.map((job, index) => index === jobIndex ? { ...job, steps } : job)
+      const rejected = await checkDraft(draft, { releaseJobs })
+      assert.equal(rejected.status, 1, rejected.stdout)
+      assert.match(rejected.stderr, new RegExp(`steps must have succeeded in order: ${gate}`))
     }
     for (const gate of ['verify frontend release regressions', 'verify native Go release regressions']) {
       const nativeBuild = original.steps.find((step) => step.name.startsWith('build '))
@@ -434,6 +464,11 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   assert.match(publicDownloads.stdout, /All 11 public downloads match the handoff/)
   assert.match(publicDownloads.stdout, /Public download SHA256SUMS.txt: SHA-256 OK/)
   for (const mode of [{ published: true }, { downloadPublic: true }]) {
+    const missingGate = await checkRelease(published, { ...mode, releaseJobs: legacyChecksumsJobs(1) })
+    assert.equal(missingGate.status, 1, missingGate.stdout)
+    assert.match(missingGate.stderr, /Expected one release step named generate SHA-256 from native verification/)
+    assert.deepEqual(missingGate.publicRequests, [])
+
     const missingTag = await checkRelease(published, { ...mode, tagResponses: { [refURL]: { status: 404 } } })
     assert.equal(missingTag.status, 1)
     assert.match(missingTag.stderr, /Cannot resolve GitHub release tag/)

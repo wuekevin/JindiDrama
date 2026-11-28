@@ -1421,3 +1421,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 正式工作流在 Windows 安装器和便携程序的验收期间保持读取句柄，在 macOS 上用私有只读 Universal ZIP 副本验收，并复算副本摘要。原生步骤成功才将摘要传给同一任务的清单生成。生成时逐个核对实际文件与验收时的字节，缺少摘要、文件集合异常或摘要变化时停止；下载复验继续核对最终清单。Windows 卸载器沿用安装验收中的签名和钩子摘要。[GitHub Actions 环境变量](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-environment-variable) · [BMad](../_bmad-output/plan-e13-bind-native-package-digests.md)
 - Node 22 和 Node 26 各通过 20 项发行测试，覆盖缺失与无效摘要、三种成品变更及错误文件集合。使用 .74 原始测试文件的隔离副本生成同样清单，复验 13 项 SHA-256。实际 macOS 工作流 Bash 代码用夹具验证成功后写入摘要，验收失败、快照内容变化和普通 smoke 均不写入。工作流静态检查通过。Windows 文件锁及签名包需要托管原生运行复验。
+
+## E13 复验 GitHub 原生摘要与上传步骤（2026-11-28）
+
+- 正式工作流为原生摘要清单设置独立步骤。草稿及公开版复验从同轮任务记录检查 Windows、macOS 各自按顺序通过原生验证、正式清单生成和上传。普通 smoke 继续使用通用清单生成步骤。[GitHub 工作流任务 API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) · [BMad](../_bmad-output/plan-e13-verify-native-gate-evidence.md)
+- Node 22 和 Node 26 各通过 20 项发行测试，草稿夹具覆盖旧步骤名、缺失、失败、跳过、重复和反序。公开复验和公开下载也会拒绝旧清单步骤，且不请求附件。工作流静态检查通过，GitHub .67.2 的两份原始 smoke ZIP 及其中 13 项 SHA-256 再次匹配。正式签名包和当前批次远端原生验收仍待实际运行。
