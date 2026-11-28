@@ -261,6 +261,38 @@ test.describe('P1 真实演示媒体播放', () => {
     await page.evaluate(() => { const v = document.querySelector('video') as HTMLVideoElement; v.currentTime = v.duration - 0.3; return v.play() }); await expect(page.getByTestId('ended')).toBeVisible({ timeout: 8000 })
     await page.getByTestId('ended').getByText('重新播放').click(); await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'playing')
   })
+  test('late demo media errors preserve completion and explicit replay reloads from zero', async ({ page }) => {
+    await page.goto('/#/watch/d1/32?paused')
+    await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'paused')
+    await page.getByTestId('video').evaluate((video: HTMLVideoElement) => {
+      video.currentTime = video.duration - 0.3
+      return video.play()
+    })
+    await expect(page.getByTestId('ended')).toBeVisible()
+    await page.getByTestId('video').evaluate((video: HTMLVideoElement) => {
+      const load = video.load.bind(video)
+      const play = video.play.bind(video)
+      let failed = true
+      video.load = () => {
+        failed = false
+        sessionStorage.setItem('ended-replay-loads', String(Number(sessionStorage.getItem('ended-replay-loads') ?? 0) + 1))
+        load()
+      }
+      video.play = () => failed ? Promise.reject(new Error('Fixture requires a fresh media load')) : play()
+      video.dispatchEvent(new Event('error'))
+    })
+    // Let the first automatic retry delay elapse before clicking Replay.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 650)))
+    await expect(page.getByTestId('ended')).toBeVisible()
+    expect(await page.evaluate(() => sessionStorage.getItem('ended-replay-loads'))).toBeNull()
+    await page.getByTestId('ended').getByRole('button', { name: '重新播放' }).click()
+    await expect.poll(async () => {
+      const time = await t(page)
+      return time > 0.1 && time < 5
+    }).toBe(true)
+    expect(await page.getByTestId('video').evaluate((video: HTMLVideoElement) => video.paused)).toBe(false)
+    expect(await page.evaluate(() => sessionStorage.getItem('ended-replay-loads'))).toBe('1')
+  })
   test('episode switch swaps source and cancels stale load', async ({ page }) => {
     await page.goto('/#/watch/d1/21?paused'); await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'paused', { timeout: 10000 })
     const src1 = await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).currentSrc)

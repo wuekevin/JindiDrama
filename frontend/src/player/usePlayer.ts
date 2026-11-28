@@ -118,7 +118,7 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
   function canSave() { return state.value === 'playing' || state.value === 'paused' || state.value === 'ended' }
   function onTime() {
     const media = video.value
-    if (!media || !canSave()) return
+    if (!media || !canSave() || state.value === 'ended') return
     if (!mediaSeek) time.value = media.currentTime
     if (media.duration && duration.value !== media.duration) duration.value = media.duration
   }
@@ -159,6 +159,7 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
     if (!mediaLoadStarted || state.value === 'idle') return
     // A source and its video can report the same failed attempt.
     mediaLoadStarted = false
+    if (state.value === 'ended') return
     const my = loadToken
     save()
     if (retries.value < MAX_AUTO_RETRY) { // 指数退避自动重试
@@ -194,10 +195,18 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
     if (duration.value > 0) load(time.value)
     else load(pendingSeek.sec, pendingSeek.frac)
   }
+  function prepareReplay(position: number) {
+    wantPlay = true
+    retries.value = 0
+    if (!isDemo || (mediaLoadStarted && !video.value?.error)) return true
+    load(position)
+    return false
+  }
   function play() {
     wantPlay = true
     failedSeekBookmark = undefined
     if (state.value === 'ended') {
+      if (!prepareReplay(0)) return
       time.value = 0
       savedPositionMs = 0
       savedCompletion = false
@@ -215,6 +224,10 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
     const target = Math.max(0, Math.min(duration.value - endMargin, s))
     failedSeekBookmark = undefined
     if (target === time.value) return
+    if (state.value === 'ended' && !prepareReplay(target)) {
+      manualSeek = true
+      return
+    }
     restoringPosition = false
     manualSeek = true
     time.value = target
@@ -222,7 +235,11 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
       mediaSeek = { target, attempts: 0 }
       submitMediaSeek(video.value)
     }
-    if (state.value === 'ended') { send('play'); video.value?.play().catch(() => { /* ignore */ }) }
+    if (state.value === 'ended') {
+      const my = loadToken
+      send('play')
+      video.value?.play().catch(() => { if (my === loadToken) send('pause') })
+    }
   }
   const seekBy = (d: number) => seek(time.value + d)
   function tick() {

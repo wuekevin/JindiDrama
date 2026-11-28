@@ -238,3 +238,74 @@ it('counts one retry per media attempt and starts a fresh budget for a new episo
     vi.useRealTimers()
   }
 })
+
+it.each(['healthy media', 'late error and replay', 'late error and seek'] as const)(
+  'keeps completion and starts a fresh playback budget with %s', async (scenario) => {
+    vi.useFakeTimers()
+    const pinia = createPinia()
+    const record = vi.spyOn(useLibraryStore(pinia), 'record').mockImplementation(() => {})
+    const media = document.createElement('video')
+    const load = vi.spyOn(media, 'load').mockImplementation(() => { media.currentTime = 0 })
+    vi.spyOn(media, 'pause').mockImplementation(() => {})
+    vi.spyOn(media, 'play').mockResolvedValue()
+    Object.defineProperties(media, {
+      duration: { value: 24 },
+      seekable: { value: { length: 1 } },
+    })
+    let player!: ReturnType<typeof usePlayer>
+    const wrapper = mount(defineComponent({
+      setup() {
+        player = usePlayer(ref('d1'), ref(1), { mode: 'demo', autoplay: false })
+        player.video.value = media
+        return () => h('div')
+      },
+    }), { global: { plugins: [pinia] } })
+    try {
+      player.load()
+      await vi.advanceTimersByTimeAsync(260)
+      for (const delay of [500, 1000]) {
+        player.onError()
+        await vi.advanceTimersByTimeAsync(delay)
+      }
+      player.onMeta()
+      player.onEnded()
+      expect(player.state.value).toBe('ended')
+      expect(record).toHaveBeenCalledWith('d1', 1, 100, 24, 24)
+      if (scenario !== 'healthy media') player.onError()
+      media.currentTime = 0
+      player.onTime()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(player.state.value).toBe('ended')
+      expect(player.time.value).toBe(24)
+      expect(load).toHaveBeenCalledTimes(3)
+      expect(record).toHaveBeenCalledTimes(1)
+
+      if (scenario === 'late error and seek') player.seek(6)
+      else player.play()
+      if (scenario !== 'healthy media') {
+        expect(player.state.value).toBe('resolving')
+        await vi.advanceTimersByTimeAsync(260)
+        expect(load).toHaveBeenCalledTimes(4)
+        player.onMeta()
+      } else {
+        expect(load).toHaveBeenCalledTimes(3)
+      }
+      expect(player.state.value).toBe('playing')
+      expect(media.currentTime).toBe(scenario === 'late error and seek' ? 6 : 0)
+      expect(player.retries.value).toBe(0)
+      expect(record).toHaveBeenCalledTimes(1)
+      if (scenario === 'late error and seek') {
+        player.pause()
+        window.dispatchEvent(new Event('pagehide'))
+        expect(record).toHaveBeenLastCalledWith('d1', 1, 25, 6, 24)
+        player.play()
+      }
+      player.onError()
+      expect(player.retries.value).toBe(1)
+    } finally {
+      wrapper.unmount()
+      record.mockRestore()
+      vi.useRealTimers()
+    }
+  },
+)
