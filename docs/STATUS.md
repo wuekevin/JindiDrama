@@ -1509,3 +1509,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 在 Apple Silicon 上用 .75 同源应用和逐字节匹配的 69 个内嵌前端文件，通过真实桌面界面验证测试连接、保存、正常退出并重启、目录、搜索、详情、播放和清除。隔离构建仅为测试域名替换连接目标和证书信任，保留 Go HTTP 传输及 Wails 正常入口。片源为本地受控 TLS 服务，桌面无需 Docker。
 - 确认保存后要重启才启用，清除时提示重启且当前仍处于片源模式。17 个 HTTPS 请求包含完整搜索词、指定剧目详情及两次 MP4 Range 206。播放器记录第 1 集的 3067 毫秒进度，清除片源并重启后演示目录恢复、片源请求为零、原播放记录仍在。应用三次正常退出，SQLite 完整性通过，.75 成品的 13 项 SHA-256 复验通过。公网授权片源联调仍待进行。证据见 `build/bin/qa-cms-setting-lifecycle/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
+
+## E13 macOS 正式归档签名先于启动资料检查（2026-11-28）
+
+- 在同一个已运行过的 .75 Universal ZIP 上，修复前正式模式先因旧 WebView 测试资料退出。调整后，系统先给出 Developer ID 签名拒绝，普通 smoke 模式通过签名检查后仍因旧资料拒绝启动。两种失败都未启动应用或生成测试数据库。系统双架构验签确认原包为临时签名。本机证书库当前没有有效代码签名身份。
+- Python 签名和桌面验收 26 项通过。使用 .75 同一应用程序、全新测试应用标识和临时签名制作隔离归档，Apple Silicon 实际启动、正常退出及活动 WAL 回滚通过，源数据库摘要保持一致。原始 Universal ZIP 和两平台共 13 项 SHA-256 复验通过。正式签名和公证仍待使用正式凭据验收。证据见 `build/bin/qa-release75-native-sign-policy/`。[BMad](../_bmad-output/plan-e13-macos-signature-before-profile.md)

@@ -277,10 +277,10 @@ def main():
             bundle_id = info.get("CFBundleIdentifier", "")
             if not re.fullmatch(r"[A-Za-z0-9.-]+", bundle_id):
                 raise ValueError("Invalid app bundle identifier")
-            with exclusive_webview_profile(bundle_id):
-                with output.open("ab") as stream:
-                    verify_archive_signature(app, args.release, stream)
+            with output.open("ab") as stream:
+                verify_archive_signature(app, args.release, stream)
 
+            with exclusive_webview_profile(bundle_id):
                 source = work / "window.swift"
                 source.write_text(WINDOW_HELPER)
                 helper = work / "window"

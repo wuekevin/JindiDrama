@@ -1,14 +1,16 @@
 import json
 import os
+import plistlib
 from pathlib import Path
 import runpy
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 import warnings
 import zipfile
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 
 smoke = runpy.run_path(str(Path(__file__).with_name("smoke-macos-desktop.py")))
@@ -159,6 +161,34 @@ class DistributionPolicyTests(unittest.TestCase):
                              flush=True)
                         for architecture in ("arm64", "x86_64")
                     ])
+
+
+class LaunchPreflightTests(unittest.TestCase):
+    def test_signature_precedes_the_isolated_profile_check(self):
+        main = smoke["main"]
+        plist = plistlib.dumps({
+            "CFBundleExecutable": "JindiDrama",
+            "CFBundleVersion": "1.2.3",
+            "CFBundleShortVersionString": "1.2.3",
+            "CFBundleIdentifier": "local.jindidrama.archiveqa.fixture",
+        })
+        host = os.uname_result(("Darwin", "", "", "", "arm64"))
+        for unsigned in (False, True):
+            with self.subTest(unsigned=unsigned):
+                signature = Mock(side_effect=ValueError("signature rejected") if unsigned else None)
+                profile = Mock(side_effect=ValueError("profile exists"))
+                launch = Mock()
+                with patch.dict(main.__globals__, {
+                    "validate_archive": Mock(), "verify_archive_signature": signature,
+                    "exclusive_webview_profile": profile, "run_app": launch, "report_failure": Mock(),
+                }), patch.object(sys, "argv", ["smoke", "package.zip", "--version", "v1.2.3", "--release"]), patch(
+                    "os.uname", return_value=host,
+                ), patch("subprocess.run"), patch("subprocess.check_output", return_value=plist):
+                    with self.assertRaisesRegex(ValueError, "signature rejected" if unsigned else "profile exists"):
+                        main()
+                signature.assert_called_once()
+                self.assertEqual(profile.call_count, 0 if unsigned else 1)
+                launch.assert_not_called()
 
 
 class ReadyMarkerTests(unittest.TestCase):
