@@ -12,6 +12,11 @@ export const platformPackages = new Map([
   ['windows', ['JindiDrama-amd64-installer.exe', 'JindiDrama.exe']],
   ['macos', ['JindiDrama-macos-universal.zip']],
 ])
+const nativePackageDigestVariables = new Map([
+  ['JindiDrama-amd64-installer.exe', 'JD_TESTED_WINDOWS_INSTALLER_SHA'],
+  ['JindiDrama.exe', 'JD_TESTED_WINDOWS_PORTABLE_SHA'],
+  ['JindiDrama-macos-universal.zip', 'JD_TESTED_MACOS_ARCHIVE_SHA'],
+])
 export const sharedReleaseDocuments = ['PRIVACY.md', 'RELEASE-ROLLBACK.md']
 const perPlatformLicenses = ['FRONTEND-LICENSES', 'GO-LICENSES']
 export const releaseLicenses = (platform) => perPlatformLicenses.map((name) => [name + '.md', name + '-' + platform + '.md'])
@@ -28,7 +33,7 @@ export async function hashFile(path) {
   return hash.digest('hex')
 }
 
-async function generate(directory) {
+async function generate(directory, platform) {
   const entries = await readdir(directory, { withFileTypes: true })
   // Match the upload step's visible files and Windows glob casing.
   const packageExtension = process.platform === 'win32' ? /\.(exe|zip)$/i : /\.(exe|zip)$/
@@ -36,10 +41,24 @@ async function generate(directory) {
   const packages = files.filter((name) => !name.startsWith('.') && packageExtension.test(name))
   if (packages.length === 0) throw new Error(`No .exe or .zip packages found in ${directory}`)
 
+  if (platform) {
+    const expected = platformPackages.get(platform)
+    if (packages.length !== expected.length || expected.some((name) => !packages.includes(name))) {
+      throw new Error(`Unexpected native-tested package files for ${platform}`)
+    }
+  }
+
   const notices = files.filter((name) => sidecars.includes(name))
   const checksums = new Map()
   for (const name of [...packages, ...notices]) {
-    checksums.set(name, await hashFile(join(directory, name)))
+    const digest = await hashFile(join(directory, name))
+    if (platform && packages.includes(name)) {
+      const variable = nativePackageDigestVariables.get(name)
+      const tested = variable && process.env[variable]
+      if (!/^[a-fA-F0-9]{64}$/.test(tested ?? '')) throw new Error(`Missing or invalid native package SHA-256: ${name}`)
+      if (digest !== tested.toLowerCase()) throw new Error(`SHA-256 differs from the native-tested package: ${name}`)
+    }
+    checksums.set(name, digest)
   }
   await writeManifest(directory, checksums)
 }
@@ -482,7 +501,9 @@ function isMainModule(entry) {
 if (import.meta.main ?? isMainModule(process.argv[1])) {
   const [first, platform, directory, ...extra] = process.argv.slice(2)
   const verifyReleaseModes = ['--verify-release-draft', '--verify-release-published', '--verify-release-public-downloads']
-  if (first === '--verify' && (platformPackages.has(platform) || platform === 'release') && directory && extra.length === 0) {
+  if (first === '--generate-tested' && platformPackages.has(platform) && directory && extra.length === 0) {
+    await generate(directory, platform)
+  } else if (first === '--verify' && (platformPackages.has(platform) || platform === 'release') && directory && extra.length === 0) {
     await verify(directory, platform)
   } else if (first === '--verify-hosted' && platformPackages.has(platform) && directory && extra.length === 0) {
     await verifyHostedPackage(directory, platform)
@@ -495,6 +516,6 @@ if (import.meta.main ?? isMainModule(process.argv[1])) {
   } else if (first && !first.startsWith('--') && platform === undefined) {
     await generate(first)
   } else {
-    throw new Error('Usage: node scripts/package-checksums.mjs <package-directory> | --verify <windows|macos|release> <download-directory> | --verify-hosted <windows|macos> <download-directory> | --verify-smoke-archives <version> <repository> <commit> <run> <attempt> <download-directory> | --verify-release-tag <tag> <release-directory> | <--verify-release-draft|--verify-release-published|--verify-release-public-downloads> <tag> <release-directory> <github-release.json> <github-jobs.json> <original-handoff.zip> <github-artifact.json>')
+    throw new Error('Usage: node scripts/package-checksums.mjs <package-directory> | --generate-tested <windows|macos> <package-directory> | --verify <windows|macos|release> <download-directory> | --verify-hosted <windows|macos> <download-directory> | --verify-smoke-archives <version> <repository> <commit> <run> <attempt> <download-directory> | --verify-release-tag <tag> <release-directory> | <--verify-release-draft|--verify-release-published|--verify-release-public-downloads> <tag> <release-directory> <github-release.json> <github-jobs.json> <original-handoff.zip> <github-artifact.json>')
   }
 }

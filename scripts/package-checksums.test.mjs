@@ -44,6 +44,48 @@ for (const platform of ['macos', 'windows']) {
   })
 }
 
+test('writes a release manifest only for the packages checked by native smoke', async (t) => {
+  for (const [platform, receiptNames] of [
+    ['windows', { [installer]: 'JD_TESTED_WINDOWS_INSTALLER_SHA', 'JindiDrama.exe': 'JD_TESTED_WINDOWS_PORTABLE_SHA' }],
+    ['macos', { 'JindiDrama-macos-universal.zip': 'JD_TESTED_MACOS_ARCHIVE_SHA' }],
+  ]) {
+    const directory = await fixture(t, platform)
+    const env = { ...process.env }
+    for (const [name, variable] of Object.entries(receiptNames)) {
+      env[variable] = createHash('sha256').update(name).digest('hex').toUpperCase()
+    }
+    const generate = (overrides = {}) => spawnSync(process.execPath, [script, '--generate-tested', platform, directory],
+      { env: { ...env, ...overrides }, encoding: 'utf8' })
+
+    await rm(join(directory, manifest))
+    const variable = Object.values(receiptNames)[0]
+    assert.match(generate({ [variable]: '' }).stderr, /Missing or invalid native package SHA-256/)
+    assert.match(generate({ [variable]: 'invalid' }).stderr, /Missing or invalid native package SHA-256/)
+    await assert.rejects(readFile(join(directory, manifest)), { code: 'ENOENT' })
+
+    const valid = generate()
+    assert.equal(valid.status, 0, valid.stderr)
+    const verified = run('--verify', platform, directory)
+    assert.equal(verified.status, 0, verified.stderr)
+    const original = await readFile(join(directory, manifest), 'utf8')
+
+    for (const name of Object.keys(receiptNames)) {
+      const packageFile = join(directory, name)
+      await writeFile(packageFile, 'changed after smoke')
+      const changed = generate()
+      assert.equal(changed.status, 1, changed.stderr)
+      assert.ok(changed.stderr.includes(`SHA-256 differs from the native-tested package: ${name}`))
+      assert.equal(await readFile(join(directory, manifest), 'utf8'), original)
+      await writeFile(packageFile, name)
+    }
+
+    await rename(join(directory, Object.keys(receiptNames)[0]), join(directory, 'unexpected.zip'))
+    const wrongFiles = generate()
+    assert.equal(wrongFiles.status, 1, wrongFiles.stderr)
+    assert.match(wrongFiles.stderr, /Unexpected native-tested package files/)
+  }
+})
+
 test('fingerprints all embedded frontend file paths and bytes', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'jindi-frontend-digest-'))
   t.after(() => rm(root, { recursive: true, force: true }))

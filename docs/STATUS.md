@@ -1416,3 +1416,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 在系统解包前核对 ZIP 本地文件头与中央目录中的名称，并校验类型和目录层级。重复条目、大小写或 Unicode 表示冲突、文件与目录冲突及不合法条目均退出。普通和正式模式使用同一预检。正常归档可同时包含隐式父目录、稍后出现的显式目录条目及 macOS 元数据。[Apple 文件系统名称规则](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/APFS_Guide/FAQ/FAQ.html) · [BMad](../_bmad-output/plan-e13-macos-zip-entry-identity.md)
 - Python 签名和桌面验收共 25 项通过。使用 Apple Silicon 实际验证 .72、.73、.74 与 GitHub .67.2 的四份原始 macOS ZIP，均通过预检、系统解包及普通验签。GitHub .67.2 Windows 和 macOS 原始 Actions ZIP 及其共 13 项文件 SHA-256 再次通过。当前批次托管原生验收及实际 Developer ID、公证仍待验证。
+
+## E13 将正式交付清单绑定原生验收文件（2026-11-28）
+
+- 正式工作流在 Windows 安装器和便携程序的验收期间保持读取句柄，在 macOS 上用私有只读 Universal ZIP 副本验收，并复算副本摘要。原生步骤成功才将摘要传给同一任务的清单生成。生成时逐个核对实际文件与验收时的字节，缺少摘要、文件集合异常或摘要变化时停止；下载复验继续核对最终清单。Windows 卸载器沿用安装验收中的签名和钩子摘要。[GitHub Actions 环境变量](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-environment-variable) · [BMad](../_bmad-output/plan-e13-bind-native-package-digests.md)
+- Node 22 和 Node 26 各通过 20 项发行测试，覆盖缺失与无效摘要、三种成品变更及错误文件集合。使用 .74 原始测试文件的隔离副本生成同样清单，复验 13 项 SHA-256。实际 macOS 工作流 Bash 代码用夹具验证成功后写入摘要，验收失败、快照内容变化和普通 smoke 均不写入。工作流静态检查通过。Windows 文件锁及签名包需要托管原生运行复验。

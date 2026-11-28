@@ -213,9 +213,23 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           test "$(uname -m)" = arm64
-          set -- build/bin/JindiDrama-macos-universal.zip --version "$PACKAGE_VERSION" --arch arm64 --diagnostics-dir "$RUNNER_TEMP/jindi-arm64-smoke"
+          archive=build/bin/JindiDrama-macos-universal.zip
+          if [[ "$PACKAGE_MODE" == release ]]; then
+            work=$(mktemp -d "$RUNNER_TEMP/jindi-macos-tested.XXXXXX")
+            snapshot="$work/JindiDrama-macos-universal.zip"
+            trap 'if [[ -e "$snapshot" ]]; then rm -- "$snapshot"; fi; rmdir -- "$work"' EXIT
+            cp "$archive" "$snapshot"
+            chmod a-w "$snapshot"
+            archive="$snapshot"
+            archive_sha=$(shasum -a 256 "$archive")
+          fi
+          set -- "$archive" --version "$PACKAGE_VERSION" --arch arm64 --diagnostics-dir "$RUNNER_TEMP/jindi-arm64-smoke"
           if [[ "$PACKAGE_MODE" == release ]]; then set -- "$@" --release; fi
           python3 scripts/smoke-macos-desktop.py "$@"
+          if [[ "$PACKAGE_MODE" == release ]]; then
+            test "$(shasum -a 256 "$archive")" = "$archive_sha"
+            printf 'JD_TESTED_MACOS_ARCHIVE_SHA=%s\n' "${archive_sha%% *}" >> "$GITHUB_ENV"
+          fi
       - name: upload macOS startup diagnostics
         if: failure() && runner.os == 'macOS'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -292,6 +306,11 @@ jobs:
           $inst = (Get-Item -LiteralPath (Join-Path $env:PACKAGE_DIR 'JindiDrama-amd64-installer.exe')).FullName
           $portable = (Get-Item -LiteralPath (Join-Path $env:PACKAGE_DIR 'JindiDrama.exe')).FullName
           if ($env:PACKAGE_MODE -eq 'release') {
+            # Keep read handles open for the entire step so these paths can't be replaced during testing.
+            $installerHandle = [IO.File]::Open($inst, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+            $portableHandle = [IO.File]::Open($portable, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+            $installerSHA = (Get-FileHash -LiteralPath $inst -Algorithm SHA256).Hash
+            $portableSHA = (Get-FileHash -LiteralPath $portable -Algorithm SHA256).Hash
             if (-not $env:JD_SIGN_UNINSTALLER_SHA256 -or $env:JD_SIGN_UNINSTALLER_SHA256 -notmatch '^[0-9A-Fa-f]{64}$') {
               throw 'Missing signing receipt for the release uninstaller'
             }
@@ -495,6 +514,12 @@ jobs:
             }
           }
           if ($checkFailure) { throw $checkFailure }
+          if ($env:PACKAGE_MODE -eq 'release') {
+            $portableHandle.Dispose()
+            $installerHandle.Dispose()
+            @("JD_TESTED_WINDOWS_INSTALLER_SHA=$installerSHA", "JD_TESTED_WINDOWS_PORTABLE_SHA=$portableSHA") |
+              Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
       - name: collect privacy and license notices
         shell: bash
         run: node scripts/package-notices.mjs "$PACKAGE_DIR"
@@ -503,7 +528,17 @@ jobs:
         run: node scripts/package-release-notes.mjs "$PACKAGE_DIR"
       - name: generate SHA-256 checksums
         shell: bash
-        run: node scripts/package-checksums.mjs "$PACKAGE_DIR"
+        run: |
+          if [[ "$PACKAGE_MODE" == release ]]; then
+            case "$RUNNER_OS" in
+              Windows) platform=windows ;;
+              macOS) platform=macos ;;
+              *) echo 'Unsupported release packaging OS'; exit 1 ;;
+            esac
+            node scripts/package-checksums.mjs --generate-tested "$platform" "$PACKAGE_DIR"
+          else
+            node scripts/package-checksums.mjs "$PACKAGE_DIR"
+          fi
       - name: list output
         shell: bash
         run: ls -la "$PACKAGE_DIR"
