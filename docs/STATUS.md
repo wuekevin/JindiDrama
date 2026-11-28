@@ -2,10 +2,11 @@
 
 ## 当前发行候选
 
-截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.64`，打包源提交为 `bc397d67fbd7b30a25a62c1f9137218cd2d97ce0`。已记录的 GitHub 测试候选为 `.52`，该版本的 Windows 与 macOS 归档已在本地复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.67`，打包源提交为 `53f0f535b2d21737e4b7053a4f869c66d5904d75`。已记录的 GitHub 测试候选为 `.52`，该版本的 Windows 与 macOS 归档已在本地复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
+| .67 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 原生启动、回滚及实际播放进度保存通过 | 主工作区 `build/bin/smoke-20261128.67/` |
 | .64 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 原生启动、回滚和 .63 设置读回复验通过 | 主工作区 `build/bin/smoke-20261128.64/` |
 | .63 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 实际窗口、退出和活动 WAL 回滚通过 | 主工作区 `build/bin/smoke-20261128.63/` |
 | .62 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 实际窗口、退出和活动 WAL 回滚通过 | [Windows 清单](../build/bin/smoke-20261128.62/windows/SHA256SUMS.txt) · [macOS 清单](../build/bin/smoke-20261128.62/macos/SHA256SUMS.txt) |
@@ -1258,3 +1259,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 原真实视频流程在最终 WebKit 连续通过 32 次，均核对媒体已完成定位、有当前帧数据及重新打开后的时间。单测覆盖重叠定位、一次回退、暂停及 99% 书签。Apple Silicon 原生从第 80 集暂停的 12 秒连按两次右键，正常退出后 SQLite 保存 23960/24000 毫秒和 99%，完整性为 ok。
 - 同一生产构建 Chromium 410 项一次通过，WebKit 410 项一次通过。Vitest 128 项、前端构建与类型检查、Go 全量和 vet 通过。Windows x64 交叉编译通过。生产依赖及 Apple Silicon、Windows x64 测试二进制扫描未报告已知漏洞。
 - 本轮为源码与 Apple Silicon 本机行为验收。最近双平台打包仍为 .64，当前源码的 Windows 和 Intel Mac 原生、托管打包、正式签名及授权片源联调待完成。 主工作区日志位于 `build/bin/qa-demo-seek/`。[BMad](../_bmad-output/plan-e04-demo-seek-tail.md)
+
+## E13 .67 双平台累计测试候选（2026-11-28）
+
+- 从隔离发行源码 `53f0f535b2d21737e4b7053a4f869c66d5904d75` 集中打包。Windows x64 安装器 22.58 MiB，便携版 32.46 MiB，macOS Universal ZIP 40.97 MiB。Windows 安装器和卸载器的 NSIS 结构通过解包校验，安装器的主程序与便携版一致。macOS 两种架构最低系统均为 13.0。
+- 从最终目录复核 Windows 7 项与 macOS 6 项 SHA-256。构建摘要和上一轮各 410 项全量浏览器测试的前端一致，三个二进制架构中逐一核对了 69 个前端文件的路径及完整字节。Vitest 128 项、Go 测试与 vet、Node 发行工具 18 项及 Python 19 项通过。生产源码、生产依赖和三个测试二进制扫描未报告已知漏洞。
+- Apple Silicon 从最终 ZIP 通过原生启动、正常退出、活动 WAL 回滚和 SQLite 完整性。使用同一 ZIP 在独立资料中从暂停的第 80 集 12 秒连按两次右键，退出后保存 23960/24000 毫秒与 99%。原生验收后再次复算归档摘要。主工作区日志位于 `build/bin/qa-release-source-67/`。
+- Windows 安装器、卸载器和便携版没有正式签名，macOS 用独立应用标识和临时签名。当前 GitHub 打包最近成功记录仍为 .52，仓库自托管 runner、签名环境、仓库级 Actions secrets 及 Release 数量均为 0。当前源码 Windows 和 Intel Mac 原生、托管打包、正式签名公证、签名升级与授权片源公网联调待完成。[GitHub .52](https://github.com/wuekevin/JindiDrama/actions/runs/45955369788) · [BMad](../_bmad-output/plan-e13-local-candidate67-packages.md)
