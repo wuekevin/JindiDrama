@@ -1856,3 +1856,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 锁定临时钥匙串时，读取返回不可用且无凭据，替换和新增返回不可用。解锁后原凭据值不变，也没有留下新增条目。再次锁定后，删除按系统行为成功，解锁后确认目标和失败新增均不存在。交互状态恢复，临时钥匙串已清理，默认钥匙串和搜索列表前后一致。
 - Go 全量、vet、凭据竞态、macOS 无 CGO 退回、Intel Mac 测试程序交叉编译及 Windows x64 测试程序和桌面交叉编译通过。此修改晚于 .83，Intel 运行和正式签名应用跨版本读取仍待验收。正式红果账号仍待授权与接口联调。
 - 主工作区 `build/bin/qa-keychain-auth-context/` 保存编译、钥匙串运行和锁定验收证据。[BMad 记录](../_bmad-output/plan-e12-keychain-auth-context.md)
+
+## E12 Windows DPAPI 密文私有写入（2026-11-29）
+
+- 新建凭据目录及新密文使用受保护的 Windows DACL，授权当前用户和 SYSTEM。密文先在打开的文件上核对权限，再写入、同步，并通过同一文件句柄替换目标。暂存失败时按句柄清理。支持扩展删除的卷会在发布句柄关闭时移除暂存名。旧目录和密文仍按原 DPAPI 格式读取，成功更新后该密文使用新权限。[Microsoft DPAPI](https://learn.microsoft.com/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) · [Windows 文件重命名](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)
+- Windows 测试新增宽权限父目录下的目录和密文权限检查，以及旧密文兼容、只读目标写入失败后保留原值、暂存清理、读取句柄仍打开时移除暂存名、恢复重试的用例。Windows x64 和 arm64 凭据测试、x64 App 测试与桌面程序已交叉编译。Apple Silicon 的 Go 全量和 vet 通过。App 交叉编译首次因磁盘空间不足中止，清理后重跑通过。Windows 真实 ACL、DPAPI 和故障恢复用例留待当前提交的 Windows CI 执行。
+- 更新器复用同一按句柄发布方法，更新暂存仍使用不覆盖的提交模式。本修改晚于 .83，后续需集中完成成品验收。正式红果账号仍待授权与接口联调。
+- 主工作区 `build/bin/qa-dpapi-private-state/` 保存 Go 检查及两种 Windows 架构的测试编译证据。[BMad 记录](../_bmad-output/plan-e12-dpapi-private-state.md)

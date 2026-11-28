@@ -11,6 +11,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"jindi-drama/internal/fileprivacy"
 )
 
 const maxCiphertextBytes = 128 * 1024
@@ -75,22 +77,55 @@ func (v dpapiVault) Save(provider string, credential []byte) error {
 	}
 	defer dir.Close()
 
-	tempName := "." + rand.Text() + ".tmp"
-	file, err := dir.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	parent, err := dir.Open(".")
 	if err != nil {
 		return ErrUnavailable
 	}
-	defer dir.Remove(tempName)
-	_, writeErr := file.Write(ciphertext)
-	syncErr := file.Sync()
-	closeErr := file.Close()
-	if writeErr != nil || syncErr != nil || closeErr != nil {
+	defer parent.Close()
+	descriptor, err := fileprivacy.WindowsFileDescriptor()
+	if err != nil {
 		return ErrUnavailable
 	}
-	if err := dir.Rename(tempName, "provider-"+provider+".dpapi"); err != nil {
+	tempName := "." + rand.Text() + ".tmp"
+	handle, err := fileprivacy.CreateWindowsObject(windows.Handle(parent.Fd()), tempName,
+		windows.GENERIC_WRITE|windows.READ_CONTROL|windows.DELETE, windows.FILE_SHARE_READ, windows.FILE_NON_DIRECTORY_FILE, descriptor)
+	if err != nil {
 		return ErrUnavailable
 	}
+	file := os.NewFile(uintptr(handle), tempName)
+	published := false
+	defer func() {
+		if !published {
+			discardCredentialFile(handle)
+		}
+		_ = file.Close()
+	}()
+	if err := fileprivacy.VerifyWindowsDACL(handle, descriptor); err != nil {
+		return ErrUnavailable
+	}
+	if _, err := file.Write(ciphertext); err != nil {
+		return ErrUnavailable
+	}
+	if err := file.Sync(); err != nil {
+		return ErrUnavailable
+	}
+	target := "provider-" + provider + ".dpapi"
+	if err := fileprivacy.RenameWindowsObject(handle, windows.Handle(parent.Fd()), target, true); err != nil {
+		return ErrUnavailable
+	}
+	published = true
 	return nil
+}
+
+func discardCredentialFile(handle windows.Handle) {
+	// On volumes with POSIX disposition, the staging name is removed when
+	// this handle closes, even if a reader still holds the ciphertext.
+	disposition := uint32(windows.FILE_DISPOSITION_DELETE | windows.FILE_DISPOSITION_POSIX_SEMANTICS)
+	if err := windows.SetFileInformationByHandle(handle, windows.FileDispositionInfoEx,
+		(*byte)(unsafe.Pointer(&disposition)), uint32(unsafe.Sizeof(disposition))); err != nil {
+		remove := byte(1)
+		_ = windows.SetFileInformationByHandle(handle, windows.FileDispositionInfo, &remove, 1)
+	}
 }
 
 func (v dpapiVault) Delete(provider string) error {
@@ -118,12 +153,18 @@ func (v dpapiVault) openDirectory(create bool) (*os.Root, error) {
 	}
 	defer profile.Close()
 	const name = "secrets"
-	if create {
-		if err := profile.Mkdir(name, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
+	info, err := profile.Lstat(name)
+	if create && errors.Is(err, fs.ErrNotExist) {
+		dir, createErr := fileprivacy.CreatePrivateDirectory(profile, name)
+		if createErr == nil {
+			return dir, nil
+		}
+		if !errors.Is(createErr, fs.ErrExist) {
 			return nil, ErrUnavailable
 		}
+		// A concurrent save may have created the directory first.
+		info, err = profile.Lstat(name)
 	}
-	info, err := profile.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) && !create {
 		return nil, ErrMissing
 	}

@@ -115,7 +115,7 @@ func createOutputStage(parent, prefix string, kind outputStageKind) (*stagedOutp
 		file: file,
 		publish: func(target string) error {
 			return publishInUpdateDestination(destinationMatches, func() error {
-				if err := renameUpdateHandle(handle, dest, filepath.Base(target)); err != nil {
+				if err := fileprivacy.RenameWindowsObject(handle, dest, filepath.Base(target), false); err != nil {
 					return err
 				}
 				published = true
@@ -209,29 +209,4 @@ func markUpdateZone(dir, source windows.Handle, name string) error {
 		return err
 	}
 	return stream.Sync()
-}
-
-func renameUpdateHandle(handle, dest windows.Handle, name string) error {
-	if !filepath.IsLocal(name) {
-		return windows.ERROR_INVALID_NAME
-	}
-	path, err := windows.UTF16FromString(name)
-	if err != nil {
-		return err
-	}
-	// FILE_RENAME_INFORMATION resolves the simple name relative to the open
-	// destination directory. Zero replacement flags keep any existing file.
-	type renameInfo struct {
-		ReplaceIfExists uint32
-		RootDirectory   windows.Handle
-		FileNameLength  uint32
-		FileName        [1]uint16
-	}
-	var layout renameInfo
-	buffer := make([]byte, int(unsafe.Sizeof(layout))+2*(len(path)-1))
-	info := (*renameInfo)(unsafe.Pointer(&buffer[0]))
-	info.RootDirectory = dest
-	info.FileNameLength = uint32(2 * (len(path) - 1))
-	copy(unsafe.Slice(&info.FileName[0], len(path)), path)
-	return updateWindowsError(windows.NtSetInformationFile(handle, &windows.IO_STATUS_BLOCK{}, &buffer[0], uint32(len(buffer)), windows.FileRenameInformation))
 }

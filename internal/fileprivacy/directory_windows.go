@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -136,6 +137,46 @@ func CreateWindowsObject(dir windows.Handle, name string, access, shares, option
 		return 0, status.Errno()
 	}
 	return handle, err
+}
+
+// RenameWindowsObject publishes an open object under a simple name in dest.
+func RenameWindowsObject(handle, dest windows.Handle, name string, replace bool) error {
+	if !filepath.IsLocal(name) || name != filepath.Base(name) {
+		return windows.ERROR_INVALID_NAME
+	}
+	path, err := windows.UTF16FromString(name)
+	if err != nil {
+		return err
+	}
+	// Both NT rename classes use the same layout. The first field is a
+	// Boolean for the older class and a flags mask for the extended class.
+	type renameInfo struct {
+		Flags          uint32
+		RootDirectory  windows.Handle
+		FileNameLength uint32
+		FileName       [1]uint16
+	}
+	var layout renameInfo
+	buffer := make([]byte, int(unsafe.Sizeof(layout))+2*(len(path)-1))
+	info := (*renameInfo)(unsafe.Pointer(&buffer[0]))
+	info.RootDirectory = dest
+	info.FileNameLength = uint32(2 * (len(path) - 1))
+	copy(unsafe.Slice(&info.FileName[0], len(path)), path)
+	if replace {
+		info.Flags = windows.FILE_RENAME_REPLACE_IF_EXISTS | windows.FILE_RENAME_POSIX_SEMANTICS
+		const fileRenameInformationEx = 65
+		err := windows.NtSetInformationFile(handle, &windows.IO_STATUS_BLOCK{}, &buffer[0], uint32(len(buffer)), fileRenameInformationEx)
+		if err == nil {
+			return nil
+		}
+		// Match the Go runtime fallback on volumes without extended rename.
+		info.Flags = 1
+	}
+	err = windows.NtSetInformationFile(handle, &windows.IO_STATUS_BLOCK{}, &buffer[0], uint32(len(buffer)), windows.FileRenameInformation)
+	if status, ok := err.(windows.NTStatus); ok {
+		return status.Errno()
+	}
+	return err
 }
 
 // RemoveEmptyDirectory removes an empty directory without deleting a regular file.
