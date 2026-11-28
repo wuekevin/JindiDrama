@@ -1504,3 +1504,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - Windows 和 macOS 的正式打包先检查凭据是否缺失、证书文本是否为有效 Base64，以及 macOS 的 Apple Team ID 是否符合格式。检查在前端构建之前运行，接受换行包裹的证书文本。macOS 预检同步拒绝系统解码器无法接受的填充位。错误仅记录变量名和错误类型。签名和公证继续由系统工具验证，smoke 模式无需凭据。[Apple 解码器](https://github.com/apple-oss-distributions/text_cmds/blob/main/bintrans/apple_base64.c#L289-L297) · [BMad](../_bmad-output/plan-e13-release-credential-format.md)
 - 旧工作流对格式错误的凭据返回成功。新工作流的两个实际命令以隔离环境验证失败，合成 PKCS#12 文件的 Base64 通过。Node 22 和 Node 26 各通过 25 项发行测试，工作流静态检查以及 .75 两平台 13 项 SHA-256 复验通过。实际签名证书、私钥及公证仍待正式环境验收。
+
+## E12 苹果 CMS 直连设置与重启生命周期原生验收（2026-11-28）
+
+- 在 Apple Silicon 上用 .75 同源应用和逐字节匹配的 69 个内嵌前端文件，通过真实桌面界面验证测试连接、保存、正常退出并重启、目录、搜索、详情、播放和清除。隔离构建仅为测试域名替换连接目标和证书信任，保留 Go HTTP 传输及 Wails 正常入口。片源为本地受控 TLS 服务，桌面无需 Docker。
+- 确认保存后要重启才启用，清除时提示重启且当前仍处于片源模式。17 个 HTTPS 请求包含完整搜索词、指定剧目详情及两次 MP4 Range 206。播放器记录第 1 集的 3067 毫秒进度，清除片源并重启后演示目录恢复、片源请求为零、原播放记录仍在。应用三次正常退出，SQLite 完整性通过，.75 成品的 13 项 SHA-256 复验通过。公网授权片源联调仍待进行。证据见 `build/bin/qa-cms-setting-lifecycle/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
