@@ -1542,3 +1542,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 使用原始 .75 Universal ZIP 中字节匹配的应用与隔离资料，分别在启动标记为 `S` 和桌面就绪标记为 `R` 时强制终止测试进程。各自重启时只记录一次诊断，区分「窗口就绪前」和「窗口就绪后」，记录版本、架构和启动时间，并回收旧标记。
 - 窗口就绪后终止前，实际播放第 80 集并确认 15917 毫秒进度已提交。重启回到该集原断点附近，收藏、搜索、评论、弹幕和设置保持。随后两次正常退出均清空运行标记，再启动没有重复报告。SQLite 完整性、观测模块竞态测试和双平台 13 项 SHA-256 均通过。证据见 `build/bin/qa-release75-interrupted-session/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
+
+## E13 当前默认分支安全同步候选与依赖复核（2026-11-28）
+
+- 只读查询确认 GitHub `main` 仍为 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`。35 条开放 Dependabot 告警中 8 条严重、8 条高危。逐项对照默认分支锁定文件与当前候选实际 Go 模块图及 npm 锁定版本。默认分支命中 35 条受影响范围，候选命中 0 条。Go 开发与生产扫描，以及 npm 生产与完整依赖审计均未报告漏洞。
+- 新的本地审核分支 `codex/default-branch-sync-review-20261128` 指向 `7b272cffa08a5a75d2a1854e240951527ed2c45d`，其 Git 文件树与独立发行源码 `b82c78877513aa5e692817d16ba301d717a811ec` 完全一致，可从远端默认分支基线快进。它保留本地 main 两条未推送提交及历史，不含工作区未提交文件。Windows 回滚和备份恢复涉及的 Go 文件与通过托管验收的 .67.2 对应文件逐字节相同。独立发行源码检查和 .75 双平台 13 项 SHA-256 复验通过。
+- 远端读回确认默认分支和审核分支均未变更。审核分支保留旧默认分支历史，正式打包仍从独立发行提交运行。默认分支上的 Dependabot 警告需在获准同步后按 GitHub 实际状态复查。证据见 `build/bin/qa-default-branch-sync-latest/`。[BMad](../_bmad-output/plan-e13-default-branch-sync-rehearsal.md)
