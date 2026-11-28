@@ -84,8 +84,9 @@ type CatalogGenre struct {
 }
 
 type catalogGenreSnapshot struct {
-	entries []CatalogGenre
-	ids     map[string]bool
+	entries  []CatalogGenre
+	ids      map[string]bool
+	complete bool
 }
 
 type catalogGenreRefresh struct {
@@ -210,6 +211,14 @@ func (p *Provider) completeGenreRefresh(ctx context.Context, pending *catalogGen
 	if canceled := ctx.Err(); canceled != nil && !errors.Is(err, ErrRateLimited) {
 		snapshot, err = nil, canceled
 	}
+	if err == nil && !snapshot.complete && p.genres != nil {
+		for id := range p.genres.ids {
+			if !snapshot.ids[id] {
+				snapshot, err = nil, errUpstream
+				break
+			}
+		}
+	}
 	if err == nil {
 		p.genres = snapshot
 	}
@@ -227,6 +236,7 @@ func (p *Provider) fetchCatalogGenres(ctx context.Context) (*catalogGenreSnapsho
 	if len(data.Class) > 0 && json.Unmarshal(data.Class, &classes) != nil {
 		return nil, errUpstream
 	}
+	complete := classes != nil // Missing or null is compatible with a source that has no categories.
 	genres := make([]CatalogGenre, 0, min(len(classes), maxRecords))
 	seen := make(map[string]bool)
 	for _, raw := range classes {
@@ -235,20 +245,25 @@ func (p *Provider) fetchCatalogGenres(ctx context.Context) (*catalogGenreSnapsho
 			Name string          `json:"type_name"`
 		}
 		if unmarshalUniqueObject(raw, &item) != nil {
+			complete = false
 			continue
 		}
 		id := genreID(scalar(item.ID).text())
 		name := genreText(item.Name)
-		if id == "" || name == "" || seen[id] {
+		if id == "" || name == "" {
+			complete = false
+			continue
+		}
+		if seen[id] || len(genres) == maxRecords {
 			continue
 		}
 		seen[id] = true
 		genres = append(genres, CatalogGenre{ID: id, Name: name})
-		if len(genres) == maxRecords {
-			break
-		}
 	}
-	return &catalogGenreSnapshot{entries: genres, ids: seen}, nil
+	if len(classes) > 0 && len(genres) == 0 {
+		return nil, errUpstream
+	}
+	return &catalogGenreSnapshot{entries: genres, ids: seen, complete: complete}, nil
 }
 
 func (p *Provider) requireCatalogGenre(ctx context.Context, id string) error {

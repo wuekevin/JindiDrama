@@ -448,6 +448,7 @@ func TestCatalogGenres(t *testing.T) {
 		{"class only", `{"code":"1",` + classes + `}`, wantGenres, nil},
 		{"missing class", `{"code":1,"list":[{"type_name":"非分类目录"}]}`, []CatalogGenre{}, nil},
 		{"null class", `{"code":1,"class":null}`, []CatalogGenre{}, nil},
+		{"all class entries invalid", `{"code":1,"class":[null,{"type_id":7,"type_name":false},{"type_id":2}]}`, nil, errUpstream},
 		{"bounded", `{"code":1,"class":[` + strings.Join(bounded, ",") + `]}`, wantBounded, nil},
 		{"malformed class", `{"code":1,"class":{"url":"https://catalog.example.test/?secret"}}`, nil, errUpstream},
 		{"upstream error", `{"code":0,"msg":"private",` + classes + `}`, nil, errUpstream},
@@ -586,6 +587,85 @@ func TestCatalogGenrePageUsesLatestClassSnapshot(t *testing.T) {
 	}
 	if classCalls.Load() != 2 || pageCalls.Load() != 3 {
 		t.Fatalf("requests after refresh: class %d, filtered %d", classCalls.Load(), pageCalls.Load())
+	}
+}
+
+func TestIncompleteCatalogGenreRefreshPreservesVerifiedIDs(t *testing.T) {
+	const first = `{"type_id":1,"type_name":"剧情"}`
+	const second = `{"type_id":2,"type_name":"悬疑"}`
+	var classResponse atomic.Value
+	classResponse.Store(`{"code":1,"class":[` + first + "," + second + `]}`)
+	var pageCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if query.Get("ac") == "list" {
+			_, _ = io.WriteString(w, classResponse.Load().(string))
+			return
+		}
+		pageCalls.Add(1)
+		if query.Get("t") != "1" || query.Get("pg") != "2" {
+			t.Errorf("unexpected filtered request: %v", query)
+		}
+		_, _ = io.WriteString(w, `{"code":1,"page":2,"list":[]}`)
+	}))
+	defer server.Close()
+	p := fixtureProvider(t, server.URL, server.Client())
+	if genres, err := p.CatalogGenres(t.Context()); err != nil || len(genres) != 2 {
+		t.Fatalf("initial categories: %+v, %v", genres, err)
+	}
+	for _, body := range []string{
+		`{"code":1}`, `{"code":1,"class":null}`, `{"code":1,"class":[false]}`,
+		`{"code":1,"class":[{"type_id":1,"type_name":null},` + second + `]}`,
+	} {
+		classResponse.Store(body)
+		if genres, err := p.CatalogGenres(t.Context()); err != errUpstream || genres != nil {
+			t.Fatalf("incomplete refresh removed verified categories: %+v, %v [%s]", genres, err, body)
+		}
+		if page, err := p.CatalogGenrePage(t.Context(), "1", 2); err != nil || page.Page != 2 {
+			t.Fatalf("verified category should remain available: %+v, %v", page, err)
+		}
+	}
+	classResponse.Store(`{"code":1,"class":[` + first + "," + second + `,null]}`)
+	if genres, err := p.CatalogGenres(t.Context()); err != nil || len(genres) != 2 {
+		t.Fatalf("refresh should recover with both usable categories: %+v, %v", genres, err)
+	}
+
+	classResponse.Store(`{"code":1,"class":[]}`)
+	if genres, err := p.CatalogGenres(t.Context()); err != nil || genres == nil || len(genres) != 0 {
+		t.Fatalf("explicit empty classification list: %+v, %v", genres, err)
+	}
+	if _, err := p.CatalogGenrePage(t.Context(), "1", 2); err != errInvalidGenre || pageCalls.Load() != 4 {
+		t.Fatalf("confirmed deletion must stop the filter: %v, %d earlier page requests", err, pageCalls.Load())
+	}
+}
+
+func TestCatalogGenreRefreshValidatesBeyondDisplayCap(t *testing.T) {
+	var classResponse atomic.Value
+	categories := make([]string, maxRecords+2)
+	for i := range categories {
+		categories[i] = fmt.Sprintf(`{"type_id":%d,"type_name":"剧情"}`, i+1)
+	}
+	classResponse.Store(`{"code":1,"class":[` + strings.Join(categories[:maxRecords], ",") + `]}`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, classResponse.Load().(string))
+	}))
+	defer server.Close()
+	p := fixtureProvider(t, server.URL, server.Client())
+	if genres, err := p.CatalogGenres(t.Context()); err != nil || len(genres) != maxRecords || genres[0].ID != "1" {
+		t.Fatalf("initial capped categories: length %d, error %v", len(genres), err)
+	}
+
+	shifted := strings.Join(categories[1:], ",")
+	classResponse.Store(`{"code":1,"class":[` + shifted + `,null]}`)
+	if genres, err := p.CatalogGenres(t.Context()); err != errUpstream || genres != nil {
+		t.Fatalf("malformed row beyond display cap: length %d, error %v", len(genres), err)
+	}
+	classResponse.Store(`{"code":1,"class":[` + shifted + `]}`)
+	if genres, err := p.CatalogGenres(t.Context()); err != nil || len(genres) != maxRecords || genres[0].ID != "2" {
+		t.Fatalf("complete capped categories must confirm deletion: length %d, error %v", len(genres), err)
+	}
+	if _, err := p.CatalogGenrePage(t.Context(), "1", 1); err != errInvalidGenre {
+		t.Fatalf("removed category remained available: %v", err)
 	}
 }
 
