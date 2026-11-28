@@ -1514,3 +1514,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 在同一个已运行过的 .75 Universal ZIP 上，修复前正式模式先因旧 WebView 测试资料退出。调整后，系统先给出 Developer ID 签名拒绝，普通 smoke 模式通过签名检查后仍因旧资料拒绝启动。两种失败都未启动应用或生成测试数据库。系统双架构验签确认原包为临时签名。本机证书库当前没有有效代码签名身份。
 - Python 签名和桌面验收 26 项通过。使用 .75 同一应用程序、全新测试应用标识和临时签名制作隔离归档，Apple Silicon 实际启动、正常退出及活动 WAL 回滚通过，源数据库摘要保持一致。原始 Universal ZIP 和两平台共 13 项 SHA-256 复验通过。正式签名和公证仍待使用正式凭据验收。证据见 `build/bin/qa-release75-native-sign-policy/`。[BMad](../_bmad-output/plan-e13-macos-signature-before-profile.md)
+
+## E13 Apple Silicon 从 .75 回滚至 SQLite v2 并恢复新版（2026-11-28）
+
+- 以原始 .75 Universal ZIP 中字节匹配的应用运行隔离资料。按随包回滚说明，在含中文和空格的目录中用应用生成 v2 副本，核对原 v10 库摘要不变且副本无辅助文件。旧桌面程序由 `f97bd81afd803e530d91dbc7bc28fe4b88d99e39` 构建，隔离构建只替换数据目录入口，46 个内嵌前端文件与旧源码生产构建逐字节一致。
+- 在 SQLite v2 旧应用中实际看到原有两条收藏及顺序、第 80 集和 50% 进度，以及已选浅色主题。用旧应用取消一条收藏并改为深色，确认两项写入旧库。退出后单独保留旧版资料组，再恢复原 v10 资料组。用 .75 实际确认两条收藏、原观看进度和浅色主题，SQLite 对照核实 12 秒精确进度、搜索、评论、弹幕和设置均恢复，旧版改动仍保留在旧库，两个数据库均通过完整性检查。原 .75 双平台 13 项 SHA-256 复验通过。证据见 `build/bin/qa-release75-native-v2-roundtrip/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
