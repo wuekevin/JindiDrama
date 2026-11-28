@@ -1695,3 +1695,12 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - .78 和 .79 的 Windows 与 macOS 共 26 项 SHA-256 复验通过。该演练使用本机发布夹具、独立应用标识和临时签名。正式版的 GitHub 发现、下载和签名版升级仍待验收。
 
 证据保存在主工作区 `build/bin/qa-release78-upgrade79/`。[BMad 记录](../_bmad-output/plan-e13-local-candidate79-upgrade.md)
+
+## E12 苹果 CMS 搜索完结筛选（2026-11-29）
+
+- 搜索页支持「已完结」和「连载中」。Go 请求苹果 CMS 的 `isend=1/0`，与搜索词和页码一起发送。逐页核对可展示剧目的 `vod_isend`，发现显式状态不匹配或缺失时提示重试。保留已配置的固定查询和普通搜索入口。[苹果 CMS V10 查询](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L59-L63)
+- 切换筛选后从第 1 页开始。不同状态的结果各自处理，下一页加载失败时可返回同筛选上一次成功页面，包括经核对的空页。点「全部」恢复混合搜索和本地片库结果。旧桌面桥继续使用原分页入口。
+- Go 全量、vet 和 Provider 竞态测试，前端生产构建及 166 项 Vitest 通过。Chromium 的 44 项搜索和目录回归通过。WebKit 首轮通过 43 项，封面回退用例的媒体加载等待超时，单独复跑通过，合计覆盖 44 项。在 1448×1086 默认及 1180×720、220% 缩放核对筛选布局。
+- Apple Silicon 隔离 Wails 构建通过本机 HTTPS 夹具实际搜索，两种状态均按相应的上游参数返回结果。继续打开详情并播放第 5 集，进度保存且 SQLite 完整性为 `ok`。本次提交晚于 .79 打包，授权公网片源仍待联调。
+
+证据保存在主工作区 `build/bin/qa-cms-search-completion/`。[BMad 记录](../_bmad-output/plan-e12-cms-search-completion.md)

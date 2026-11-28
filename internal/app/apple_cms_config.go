@@ -296,6 +296,17 @@ func (a *App) CatalogPage(query string, page int) (applecms.CatalogPage, error) 
 	return result, err
 }
 
+// CatalogCompletionPage searches the configured CMS with an explicit completion filter.
+func (a *App) CatalogCompletionPage(query string, page int, completion string) (applecms.CatalogPage, error) {
+	cms, ok := a.p.(*applecms.Provider)
+	if !ok {
+		return applecms.CatalogPage{}, provider.ErrNotAuthorized
+	}
+	result, err := cms.CatalogCompletionPage(a.context(), query, page, completion)
+	a.projectCatalogCovers(result.Entries)
+	return result, err
+}
+
 // CatalogDetail uses one Apple CMS response for the title and its episodes.
 func (a *App) CatalogDetail(id string) (applecms.CatalogDetail, error) {
 	ctx := a.context()

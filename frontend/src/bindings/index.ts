@@ -102,6 +102,7 @@ interface GoApp {
   Capabilities?(): Promise<Partial<Record<Capability, CapabilityState>>>
   CatalogSearch?(query: string): Promise<CatalogDrama[]>
   CatalogPage?(query: string, page: number): Promise<CatalogPage>
+  CatalogCompletionPage?(query: string, page: number, completion: 'finished' | 'ongoing'): Promise<CatalogPage>
   CatalogGenres?(): Promise<CatalogGenre[]>
   CatalogGenrePage?(genre: string, page: number): Promise<CatalogPage>
   CatalogDetail?(id: string): Promise<{ drama: CatalogDrama; episodes: Episode[]; genreId?: string; cast?: string[]; directors?: string[]; completion?: 'finished' | 'ongoing' }>
@@ -391,6 +392,9 @@ export const searchProvider = (query: string) => api()?.Search(query)
 export const searchActiveCatalog = (query: string) => api()?.CatalogSearch?.(query)
 export const loadCatalogPage = (query: string, page: number) => api()?.CatalogPage?.(query, page)
 export const loadCatalogGenres = () => api()?.CatalogGenres?.()
+export const hasCatalogCompletionPage = () => typeof api()?.CatalogCompletionPage === 'function'
+export const loadCatalogCompletionPage = (query: string, page: number, completion: 'finished' | 'ongoing') =>
+  api()?.CatalogCompletionPage?.(query, page, completion)
 export const loadCatalogGenrePage = (genre: string, page: number) => api()?.CatalogGenrePage?.(genre, page)
 export const loadCatalogDrama = (id: string) => api()?.CatalogDrama?.(id)
 export const hasCatalogPlayback = () => typeof api()?.CatalogPlayback === 'function'

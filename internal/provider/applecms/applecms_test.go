@@ -161,6 +161,49 @@ func TestCatalogPreservesIDsAndPositionsAcrossRoutes(t *testing.T) {
 	}
 }
 
+func TestCatalogCompletionPageUsesAndChecksTheUpstreamFilter(t *testing.T) {
+	for _, test := range []struct {
+		name, completion, preset, flag, record string
+		want                                   error
+	}{
+		{"finished", "finished", "", "1", `"vod_isend":1`, nil},
+		{"ongoing", "ongoing", "", "0", `"vod_isend":"0"`, nil},
+		{"wrong state", "finished", "", "1", `"vod_isend":0`, errCompletionMismatch},
+		{"unknown state", "ongoing", "", "0", `"vod_isend":null`, errCompletionMismatch},
+		{"missing state", "finished", "", "1", `"vod_total":2`, errCompletionMismatch},
+		{"configured state", "ongoing", "&isend=1", "1", `"vod_isend":1`, errCompletionMismatch},
+		{"invalid filter", "0", "", "", "", errInvalidCompletion},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				q := r.URL.Query()
+				if q.Get("wd") != "海岛" || q.Get("pg") != "2" || q.Get("isend") != test.flag ||
+					q.Get("ac") != "detail" || q.Get("token") != "fixture" {
+					t.Errorf("unexpected query: %v", q)
+				}
+				_, _ = fmt.Fprintf(w, `{"code":1,"page":2,"pagecount":3,"list":[{"vod_id":9,"vod_status":0},{"vod_id":"bad","vod_name":"坏行"},{"vod_id":42,"vod_name":"海岛",%s}]}`, test.record)
+			}))
+			t.Cleanup(server.Close)
+			p := fixtureProvider(t, server.URL+"?token=fixture"+test.preset, server.Client())
+			page, err := p.CatalogCompletionPage(t.Context(), " 海岛 ", 2, test.completion)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("page=%+v error=%v, want %v", page, err, test.want)
+			}
+			if test.want == nil && (page.Page != 2 || !page.HasMore || len(page.Entries) != 1 || page.Entries[0].Title != "海岛") {
+				t.Fatalf("unexpected page: %+v", page)
+			}
+			if test.want != nil && len(page.Entries) != 0 {
+				t.Fatalf("unexpected results after error: %+v", page)
+			}
+			if test.want == errInvalidCompletion && calls.Load() != 0 {
+				t.Fatal("invalid filter sent upstream request")
+			}
+		})
+	}
+}
+
 func TestCatalogDetailProjectsExplicitCompletion(t *testing.T) {
 	for _, test := range []struct {
 		name, field, want string

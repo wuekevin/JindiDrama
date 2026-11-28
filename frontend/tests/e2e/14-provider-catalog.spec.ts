@@ -131,18 +131,20 @@ test('a provider with only ranked titles still has a ready home', async ({ page 
 
 interface CMSPageFixture {
   calls: [string, number][]
+  completionCalls: [string, number, string][]
   release: () => void
 }
 type CMSWindow = Window & { cmsPageFixture?: CMSPageFixture }
 
-async function setupCMSPages(page: Page) {
-  await page.addInitScript(() => {
+async function setupCMSPages(page: Page, supportsCompletion = false) {
+  await page.addInitScript((supportsCompletion) => {
     const row = (id: number, title: string) => ({
       id: 'apple-cms:0123456789abcdef0123456789abcdef:' + id,
       title, summary: '授权片源目录提供的短剧。', tags: ['剧情'], episodeCount: 12, updatedTo: 12,
     })
-    const state: CMSPageFixture = { calls: [], release: () => {} }
+    const state: CMSPageFixture = { calls: [], completionCalls: [], release: () => {} }
     let failed = false
+    let failedFilteredPage = false
     Object.assign(window, { cmsPageFixture: state, go: { app: { App: {
       StorageReady: async () => false,
       ProviderName: async () => 'apple-cms',
@@ -151,6 +153,15 @@ async function setupCMSPages(page: Page) {
       HomeFeed: async () => ({ catalogLabel: '片源目录', todayNew: [], rankings: { hot: [], rise: [], new: [] } }),
       LicensedCatalog: async () => [{ ...row(20, '本地海岛短剧'), id: 'local-island', license: 'QA' }],
       CatalogSearch: async () => [],
+      ...(supportsCompletion ? { CatalogCompletionPage: async (keyword: string, page: number, completion: string) => {
+        state.completionCalls.push([keyword, page, completion])
+        if (completion === 'finished' && page === 2 && !failedFilteredPage) {
+          failedFilteredPage = true
+          throw new Error('片源未返回与完结筛选匹配的短剧')
+        }
+        const title = (completion === 'finished' ? '完结海岛' : '连载海岛') + page
+        return { entries: keyword === '空白' ? [] : [row(30 + page, title)], page, hasMore: page === 1 && completion === 'finished' }
+      } } : {}),
       CatalogPage: async (keyword: string, page: number) => {
         state.calls.push([keyword, page])
         let entries: ReturnType<typeof row>[] = []
@@ -175,11 +186,71 @@ async function setupCMSPages(page: Page) {
         return { entries, page, hasMore: page === 1 && keyword !== '新词' }
       },
     } } } })
-  })
+  }, supportsCompletion)
 }
 
 const cmsPageCalls = (page: Page) => page.evaluate(() => (window as CMSWindow).cmsPageFixture?.calls)
 const searchRoute = (keyword: string, page?: number) => '/#/search?q=' + encodeURIComponent(keyword) + (page ? '&page=' + page : '')
+
+test('CMS completion filters use upstream pagination and isolate failed pages', async ({ page }, testInfo) => {
+  await setupCMSPages(page, true)
+  await page.goto(searchRoute('海岛'))
+  await expect(page.getByText('本地海岛短剧', { exact: true })).toBeVisible()
+  const finished = page.getByTestId('status-finished')
+  const ongoing = page.getByTestId('status-ongoing')
+  await finished.click()
+  await expect(finished).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('完结海岛1', { exact: true })).toBeVisible()
+  await expect(page.getByText('本地海岛短剧', { exact: true })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('cms-completion-search.png') })
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '第 2 页加载失败' })).toBeVisible()
+  await expect(page.getByText('完结海岛1', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByText('完结海岛2', { exact: true })).toBeVisible()
+  await ongoing.click()
+  await expect(ongoing).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).not.toHaveURL(/page=2/)
+  await expect(page.getByText('连载海岛1', { exact: true })).toBeVisible()
+  await expect(page.getByText('完结海岛2', { exact: true })).toHaveCount(0)
+  await page.setViewportSize({ width: 1180, height: 720 })
+  await page.locator('html').evaluate(html => { html.style.setProperty('--user-zoom', '2.2') })
+  await ongoing.scrollIntoViewIfNeeded()
+  await expect(ongoing).toBeInViewport()
+  await page.screenshot({ path: testInfo.outputPath('cms-completion-search-220.png') })
+  await expect(page.getByTestId('kind-全部')).not.toHaveClass(/\bon\b/)
+  await page.getByTestId('kind-全部').click()
+  await expect(page.getByText('本地海岛短剧', { exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(ongoing).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('连载海岛1', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => (window as CMSWindow).cmsPageFixture?.completionCalls)).toEqual([
+    ['海岛', 1, 'finished'], ['海岛', 2, 'finished'], ['海岛', 2, 'finished'],
+    ['海岛', 1, 'ongoing'], ['海岛', 1, 'ongoing'],
+  ])
+})
+
+test('CMS completion route stays usable with the older bridge', async ({ page }) => {
+  await setupCMSPages(page)
+  await page.goto(searchRoute('海岛') + '&status=finished')
+  await expect(page.getByTestId('status-finished')).toHaveCount(0)
+  await expect(page.getByText('海岛来信', { exact: true })).toBeVisible()
+  expect(await cmsPageCalls(page)).toEqual([['海岛', 1]])
+})
+
+test('CMS completion filtering retains a verified empty page when the next page fails', async ({ page }) => {
+  await setupCMSPages(page, true)
+  await page.goto(searchRoute('空白') + '&status=finished')
+  await expect(page.getByText('没有找到相关短剧', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '第 2 页加载失败' })).toBeVisible()
+  await page.getByRole('button', { name: '返回第 1 页' }).click()
+  await expect(page.getByText('没有找到相关短剧', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '下一页' })).toBeVisible()
+  expect(await page.evaluate(() => (window as CMSWindow).cmsPageFixture?.completionCalls)).toEqual([
+    ['空白', 1, 'finished'], ['空白', 2, 'finished'],
+  ])
+})
 
 test('CMS directory fetches the selected page and restores it through browser history', async ({ page }, testInfo) => {
   await setupCMSPages(page)

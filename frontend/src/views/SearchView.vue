@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Video, Cat, Bot, BookOpen, CircleCheck, RefreshCw, ChevronDown, Flame, Play, X, Clock } from 'lucide-vue-next'
-import type { CatalogGenre } from '@/bindings'
+import { hasCatalogCompletionPage, type CatalogGenre } from '@/bindings'
 import { catalogProviderName, cmsClassificationError, fallbackCatalogCover, vCancelCatalogCover, loadCatalogHome, loadCMSCatalogGenrePage, loadCMSCatalogGenres, loadCMSCatalogPage, searchDramas, HOT_WORDS, MAX_CMS_PAGE, type SearchFilters } from '@/mocks/provider'
 import { useSearchStore } from '@/stores/search'
 import { useLicensedCatalog } from '@/stores/licensedCatalog'
@@ -63,6 +63,9 @@ const cmsPage = computed(() => {
 })
 const cmsPagination = ref(false)
 const cmsTopics = computed(() => browseTopics.value && cmsPagination.value)
+const canFilterCMSCompletion = computed(() => cmsPagination.value && !discovery.value && hasCatalogCompletionPage())
+const cmsCompletion = computed(() => canFilterCMSCompletion.value && (status.value === 'finished' || status.value === 'ongoing')
+  ? status.value : undefined)
 const cmsHasMore = ref(false)
 const cmsFallback = ref<{ page: number; reason: string }>()
 let lastCMSResult: { scope: string; page: number; items: Drama[]; hasMore: boolean } | undefined
@@ -145,16 +148,17 @@ async function run(isRetry = false) {
       const requestedGenre = genre.value
       const genreScope = requestedCMSGenre.value
       const keyword = section || topicBrowse ? '' : q.value
+      const completion = cmsCompletion.value
       const requestedPage = cmsPage.value
       const scope = topicBrowse ? `genre:${genreScope ?? (requestedGenre === undefined ? '' : 'invalid')}`
-        : section ? 'today' : `search:${keyword.trim()}`
+        : section ? 'today' : `search:${completion ?? ''}:${keyword.trim()}`
       cmsScope = scope
       if (lastCMSResult?.scope !== scope) lastCMSResult = undefined
       if (returningToCMSResult && lastCMSResult?.page === requestedPage) {
         lastCMSRequest = { scope, page: requestedPage }
         cmsHasMore.value = lastCMSResult.hasMore
         items.value = lastCMSResult.items
-        state.value = 'ready'
+        state.value = items.value.length ? 'ready' : 'empty'
         await nextTick()
         if (my === token) focusResults()
         return
@@ -183,11 +187,11 @@ async function run(isRetry = false) {
         if (my !== token) return
         focusResults()
       }
-      const local = !section && !topicBrowse && requestedPage === 1 ? catalog.searchLocal(keyword) : []
+      const local = !section && !topicBrowse && !completion && requestedPage === 1 ? catalog.searchLocal(keyword) : []
       try {
         const remote = genreID
           ? await loadCMSCatalogGenrePage(genreID, requestedPage, mode)
-          : await loadCMSCatalogPage(keyword, requestedPage, mode)
+          : await loadCMSCatalogPage(keyword, requestedPage, mode, completion)
         if (my !== token) return
         if (genreID && !remote.entries.length) {
           const genres = await loadCMSCatalogGenres(mode)
@@ -200,7 +204,7 @@ async function run(isRetry = false) {
         }
         cmsHasMore.value = remote.hasMore
         results = [...local, ...remote.entries]
-        lastCMSResult = results.length ? { scope, page: requestedPage, items: results, hasMore: remote.hasMore } : undefined
+        lastCMSResult = { scope, page: requestedPage, items: results, hasMore: remote.hasMore }
       } catch (error) {
         if (my !== token) return
         if (topicBrowse) throw cmsClassificationError(error)
@@ -242,7 +246,7 @@ async function run(isRetry = false) {
     if (lastCMSResult && lastCMSResult.scope === cmsScope) {
       cmsFallback.value = { page: lastCMSResult.page, reason }
       items.value = lastCMSResult.items
-      state.value = 'ready'
+      state.value = items.value.length ? 'ready' : 'empty'
       return
     }
     err.value = reason
@@ -295,9 +299,17 @@ const selectTopic = (event: Event) => {
 function selectGenre(value: string) {
   return router.push({ query: { ...route.query, genre: value || undefined, topic: undefined, page: undefined } })
 }
-const selectKind = (value: string) => patch(value === '本地片库'
-  ? { kind: value, status: undefined, page: undefined }
-  : { kind: value || undefined, page: undefined })
+function selectKind(value: string) {
+  if (!value && cmsCompletion.value) return selectCompletion(cmsCompletion.value)
+  return patch(value === '本地片库'
+    ? { kind: value, status: undefined, page: undefined }
+    : { kind: value || undefined, page: undefined })
+}
+const showCompletionFilters = computed(() => kind.value !== '本地片库' && (isDemo.value || canFilterCMSCompletion.value))
+function selectCompletion(value: 'finished' | 'ongoing') {
+  const changes = { status: status.value === value ? undefined : value, page: undefined }
+  return canFilterCMSCompletion.value ? router.push({ query: { ...route.query, ...changes } }) : patch(changes)
+}
 const kinds = computed(() => isDemo.value ? [
   { k: '', l: '全部', i: null }, { k: '真人剧', l: '真人剧', i: Video }, { k: '漫剧', l: '漫剧', i: Cat }, { k: 'AI剧', l: 'AI剧', i: Bot },
   ...(!castOnly.value && catalog.entries.length ? [{ k: '本地片库', l: '本地片库', i: BookOpen }] : []),
@@ -339,10 +351,10 @@ const watchIt = (id: string) => router.push(playbackRoute(id, 1, true))
           <option v-for="tag in topics" :key="tag" :value="tag">{{ tag }}</option>
         </select>
       </label>
-      <div v-if="kinds.length && !discoveryTitle" class="filters" :class="{ 'filters-last': kind === '本地片库' }" role="group" aria-label="筛选">
-        <button v-for="k in kinds" :key="k.l" class="pill" :class="{ on: kind === k.k }" :data-testid="`kind-${k.l}`" @click="selectKind(k.k)"><component :is="k.i" v-if="k.i" :size="17" />{{ k.l }}</button>
-        <button v-if="isDemo && kind !== '本地片库'" class="pill" :class="{ on: status === 'finished' }" data-testid="status-finished" @click="patch({ status: status === 'finished' ? undefined : 'finished' })"><CircleCheck :size="17" />已完结</button>
-        <button v-if="isDemo && kind !== '本地片库'" class="pill" :class="{ on: status === 'ongoing' }" data-testid="status-ongoing" @click="patch({ status: status === 'ongoing' ? undefined : 'ongoing' })"><RefreshCw :size="17" />连载中</button>
+      <div v-if="(kinds.length || showCompletionFilters) && !discoveryTitle" class="filters" :class="{ 'filters-last': kind === '本地片库' || canFilterCMSCompletion }" role="group" aria-label="筛选">
+        <button v-for="k in kinds" :key="k.l" class="pill" :class="{ on: kind === k.k && !cmsCompletion }" :data-testid="`kind-${k.l}`" @click="selectKind(k.k)"><component :is="k.i" v-if="k.i" :size="17" />{{ k.l }}</button>
+        <button v-if="showCompletionFilters" class="pill" :class="{ on: status === 'finished' }" :aria-pressed="status === 'finished'" data-testid="status-finished" @click="selectCompletion('finished')"><CircleCheck :size="17" />已完结</button>
+        <button v-if="showCompletionFilters" class="pill" :class="{ on: status === 'ongoing' }" :aria-pressed="status === 'ongoing'" data-testid="status-ongoing" @click="selectCompletion('ongoing')"><RefreshCw :size="17" />连载中</button>
       </div>
       <div v-if="isDemo && !discoveryTitle && kind !== '本地片库'" class="sorts"><span class="comp">综合排序<ChevronDown :size="14" /></span>
         <button v-for="s in sorts" :key="s.k" :class="{ on: sort === s.k }" :data-testid="`sort-${s.k}`" @click="patch({ sort: s.k })">{{ s.l }}</button></div>
@@ -352,8 +364,9 @@ const watchIt = (id: string) => router.push(playbackRoute(id, 1, true))
       <EmptyState v-else-if="invalidCMSGenre" title="片源目录没有这个分类">
         <BaseButton variant="outline" @click="selectGenre('')">查看全部分类</BaseButton>
       </EmptyState>
-      <EmptyState v-else-if="state === 'empty'" :title="cmsPagination && cmsPage > 1 ? '本页暂无短剧' : feed ? '暂无短剧' : browseTopics && !cmsTopics && topic && !knownTopic ? '目录没有这个题材' : '没有找到相关短剧'" :hint="discoveryTitle ? undefined : '换个关键词，或查看热搜关键词'">
+      <EmptyState v-else-if="state === 'empty'" :title="cmsPagination && (cmsFallback?.page ?? cmsPage) > 1 ? '本页暂无短剧' : feed ? '暂无短剧' : browseTopics && !cmsTopics && topic && !knownTopic ? '目录没有这个题材' : '没有找到相关短剧'" :hint="discoveryTitle ? undefined : '换个关键词，或查看热搜关键词'">
         <BaseButton v-if="cmsTopics && selectedGenre" variant="outline" @click="selectGenre('')">查看全部分类</BaseButton>
+        <BaseButton v-else-if="cmsCompletion" variant="outline" @click="selectCompletion(cmsCompletion)">清除筛选</BaseButton>
         <BaseButton v-else-if="!discoveryTitle || browseTopics && !cmsTopics && topic" variant="outline" @click="browseTopics ? patch({ topic: undefined, page: undefined }) : router.push({ name: 'search' })">清除筛选</BaseButton>
       </EmptyState>
       <ul v-else class="list">

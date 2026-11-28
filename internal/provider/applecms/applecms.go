@@ -39,17 +39,19 @@ const (
 
 var (
 	// ErrRateLimited tells callers the active CMS is cooling down.
-	ErrRateLimited   = errors.New("苹果 CMS 请求过于频繁，请稍后重试")
-	errUpstream      = errors.New("苹果 CMS 目录暂不可用")
-	errInvalidPage   = errors.New("苹果 CMS 请求页码无效")
-	errPageMismatch  = errors.New("苹果 CMS 返回的页码与请求不一致")
-	errInvalidGenre  = errors.New("苹果 CMS 分类无效")
-	errGenreMismatch = errors.New("苹果 CMS 返回的短剧与请求分类不一致")
-	htmlTag          = regexp.MustCompile(`<[^>]*>`)
-	metadataURL      = regexp.MustCompile(`(?i)https?://[^\s\p{Z}<>"，。；！？、）】》]+`)
-	genreURL         = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*:)?//[^\s\p{Z}<>"，。；！？、）】》]+`)
-	routeName        = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}\p{M} _+()（）·-]{0,31}$`)
-	episodeLabel     = regexp.MustCompile(`^(?:第[[:space:]\pZ]*)?([0-9]+)[[:space:]\pZ]*(?:集|话|期)?$`)
+	ErrRateLimited        = errors.New("苹果 CMS 请求过于频繁，请稍后重试")
+	errUpstream           = errors.New("苹果 CMS 目录暂不可用")
+	errInvalidPage        = errors.New("苹果 CMS 请求页码无效")
+	errPageMismatch       = errors.New("苹果 CMS 返回的页码与请求不一致")
+	errInvalidGenre       = errors.New("苹果 CMS 分类无效")
+	errGenreMismatch      = errors.New("苹果 CMS 返回的短剧与请求分类不一致")
+	errInvalidCompletion  = errors.New("苹果 CMS 完结筛选无效")
+	errCompletionMismatch = errors.New("片源未返回与完结筛选匹配的短剧")
+	htmlTag               = regexp.MustCompile(`<[^>]*>`)
+	metadataURL           = regexp.MustCompile(`(?i)https?://[^\s\p{Z}<>"，。；！？、）】》]+`)
+	genreURL              = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*:)?//[^\s\p{Z}<>"，。；！？、）】》]+`)
+	routeName             = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}\p{M} _+()（）·-]{0,31}$`)
+	episodeLabel          = regexp.MustCompile(`^(?:第[[:space:]\pZ]*)?([0-9]+)[[:space:]\pZ]*(?:集|话|期)?$`)
 )
 
 type Provider struct {
@@ -147,7 +149,20 @@ func (p *Provider) Search(ctx context.Context, query string) ([]provider.Drama, 
 }
 
 func (p *Provider) CatalogPage(ctx context.Context, query string, page int) (CatalogPage, error) {
-	return p.catalogPage(ctx, strings.TrimSpace(query), "", page)
+	return p.catalogPage(ctx, strings.TrimSpace(query), "", "", page)
+}
+
+func (p *Provider) CatalogCompletionPage(ctx context.Context, query string, page int, completion string) (CatalogPage, error) {
+	var flag string
+	switch completion {
+	case "finished":
+		flag = "1"
+	case "ongoing":
+		flag = "0"
+	default:
+		return CatalogPage{}, errInvalidCompletion
+	}
+	return p.catalogPage(ctx, strings.TrimSpace(query), "", flag, page)
 }
 
 func (p *Provider) CatalogGenres(ctx context.Context) ([]CatalogGenre, error) {
@@ -283,16 +298,19 @@ func (p *Provider) CatalogGenrePage(ctx context.Context, genre string, page int)
 	if id == "" {
 		return CatalogPage{}, errInvalidGenre
 	}
-	return p.catalogPage(ctx, "", id, page)
+	return p.catalogPage(ctx, "", id, "", page)
 }
 
-func (p *Provider) catalogPage(ctx context.Context, keyword, genre string, page int) (CatalogPage, error) {
+func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion string, page int) (CatalogPage, error) {
 	if page < 1 || page > maxPage {
 		return CatalogPage{}, errInvalidPage
 	}
 	query := url.Values{"ac": {"detail"}, "pg": {strconv.Itoa(page)}}
 	if keyword != "" {
 		query.Set("wd", keyword)
+	}
+	if completion != "" && !p.endpoint.Query().Has("isend") {
+		query.Set("isend", completion)
 	}
 	if genre != "" {
 		if err := p.requireCatalogGenre(ctx, genre); err != nil {
@@ -334,6 +352,9 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre string, page 
 		if id == "" || title == "" {
 			invalidRows = true
 			continue
+		}
+		if completion != "" && strings.TrimSpace(scalar(item.IsEnd).text()) != completion {
+			return CatalogPage{}, errCompletionMismatch
 		}
 		if seen[id] {
 			continue
