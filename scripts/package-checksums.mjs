@@ -241,7 +241,12 @@ function verifyReleaseJobs(response, { repository, revision, run, attempt }) {
     ]],
     ['verify-windows-download', ['verify downloaded Windows packages']],
     ['verify-macos-intel', ['verify the downloaded Universal archive on Intel']],
-    ['assemble-release', ['assemble and verify the release handoff']],
+    ['assemble-release', [
+      'download Windows package for release handoff',
+      'download macOS package for release handoff',
+      'assemble and verify the release handoff',
+      'upload verified release handoff',
+    ]],
   ]
   const verifiedJobs = []
   const ids = new Set()

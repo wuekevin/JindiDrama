@@ -217,7 +217,12 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
     ]],
     ['verify-windows-download', ['verify downloaded Windows packages']],
     ['verify-macos-intel', ['verify the downloaded Universal archive on Intel']],
-    ['assemble-release', ['assemble and verify the release handoff']],
+    ['assemble-release', [
+      'download Windows package for release handoff',
+      'download macOS package for release handoff',
+      'assemble and verify the release handoff',
+      'upload verified release handoff',
+    ]],
   ].map(([name, names], index) => ({
     id: index + 200, name, workflow_name: 'package', run_id: Number(runID), run_attempt: Number(attempt), head_sha: sha,
     run_url: 'https://api.github.com/repos/' + repository + '/actions/runs/' + runID,
@@ -296,7 +301,7 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
     assert.match(legacy.stderr, /Expected one release step named generate SHA-256 from native verification/)
   }
   assert.match(validDraft.stdout, /matches all 11 handoff files/)
-  assert.match(validDraft.stdout, /build 12345 attempt 2 matches all 5 successful release jobs and 27 required steps/)
+  assert.match(validDraft.stdout, /build 12345 attempt 2 matches all 5 successful release jobs and 30 required steps/)
   assert.match(validDraft.stdout, /artifact 321 matches the original ZIP and all 11 handoff files/)
   const missingOrigin = await checkDraft(draft, { tagResponses: { [refURL]: { status: 404 } } })
   assert.equal(missingOrigin.status, 1, 'The local mirror must not stand in for GitHub')
@@ -495,6 +500,35 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   const validPublished = await checkPublished(published)
   assert.equal(validPublished.status, 0, validPublished.stderr)
   assert.match(validPublished.stdout, /GitHub published release 123 matches all 11 handoff files/)
+  const handoffJob = jobs.at(-1)
+  const handoffJobs = (steps) => [...jobs.slice(0, -1), { ...handoffJob, steps }]
+  const [windowsDownload, macosDownload, assembly, handoffUpload] = handoffJob.steps
+  for (const [steps, message] of [
+    [[macosDownload, assembly, handoffUpload], /Expected one release step named download Windows package for release handoff/],
+    [[windowsDownload, assembly, handoffUpload], /Expected one release step named download macOS package for release handoff/],
+    [[windowsDownload, macosDownload, assembly], /Expected one release step named upload verified release handoff/],
+    [[windowsDownload, { ...macosDownload, conclusion: 'failure' }, assembly, handoffUpload],
+      /steps must have succeeded in order: download macOS package for release handoff/],
+    [[windowsDownload, macosDownload, assembly, { ...handoffUpload, conclusion: 'skipped' }],
+      /steps must have succeeded in order: upload verified release handoff/],
+    [[windowsDownload, macosDownload, assembly, handoffUpload, handoffUpload],
+      /Expected one release step named upload verified release handoff/],
+    [[windowsDownload, macosDownload, assembly, { ...handoffUpload, number: assembly.number - 1 }],
+      /steps must have succeeded in order: upload verified release handoff/],
+  ]) {
+    const invalidJobs = handoffJobs(steps)
+    const invalidDraft = await checkDraft(draft, { releaseJobs: invalidJobs })
+    assert.equal(invalidDraft.status, 1, invalidDraft.stdout)
+    assert.match(invalidDraft.stderr, message)
+    assert.deepEqual(invalidDraft.publicRequests, [])
+
+    const invalidLive = await checkRelease(published, {
+      downloadPublic: true, liveJobs: { body: { total_count: invalidJobs.length, jobs: invalidJobs } },
+    })
+    assert.equal(invalidLive.status, 1, invalidLive.stdout)
+    assert.match(invalidLive.stderr, message)
+    assert.deepEqual(invalidLive.publicRequests, [])
+  }
   const publicDownloads = await checkRelease(published, { downloadPublic: true })
   assert.equal(publicDownloads.status, 0, publicDownloads.stderr)
   assert.match(publicDownloads.stdout, /All 11 public downloads match the handoff/)
