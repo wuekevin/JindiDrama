@@ -286,6 +286,35 @@ test.describe('P1 真实演示媒体播放', () => {
     await page.goto('/#/watch/d1/5?paused'); await expect(page.getByTestId('player-error')).toBeVisible({ timeout: 15000 }); await expect(page.getByTestId('player-error')).toContainText('已自动重试'); expect(hits).toBeGreaterThanOrEqual(3)
     blocked = false; await page.getByTestId('retry').click(); await expect(page.getByTestId('player')).toHaveAttribute('data-state', /playing|paused/, { timeout: 10000 })
   })
+  test('repeated failures after demo metadata stop after two automatic retries', async ({ page }) => {
+    await page.addInitScript(() => {
+      const load = HTMLMediaElement.prototype.load
+      HTMLMediaElement.prototype.load = function () {
+        if (this.matches('video[data-testid="video"]')) {
+          const count = Number(sessionStorage.getItem('demo-retry-loads') ?? 0)
+          sessionStorage.setItem('demo-retry-loads', String(count + 1))
+          this.addEventListener('loadedmetadata', () => {
+            queueMicrotask(() => {
+              if (sessionStorage.getItem('demo-retry-recovered') !== '1') {
+                this.dispatchEvent(new Event('error'))
+              }
+            })
+          }, { once: true })
+        }
+        load.call(this)
+      }
+    })
+    await page.goto('/#/watch/d1/5?paused')
+    await expect(page.getByTestId('player-error')).toContainText('已自动重试', { timeout: 6000 })
+    expect(await page.evaluate(() => sessionStorage.getItem('demo-retry-loads'))).toBe('3')
+    await page.evaluate(() => sessionStorage.setItem('demo-retry-recovered', '1'))
+    await page.getByTestId('retry').click()
+    await expect(page.getByTestId('player')).toHaveAttribute('data-state', /playing|paused/)
+    await expect(page.getByTestId('player-error')).toHaveCount(0)
+    expect(await page.evaluate(() => sessionStorage.getItem('demo-retry-loads'))).toBe('4')
+    await expect.poll(() => t(page)).toBeGreaterThan(0.1)
+    expect(await page.getByTestId('video').evaluate((video: HTMLVideoElement) => video.paused)).toBe(false)
+  })
   test('settings: switching 播放源 to 模拟画面 removes <video>', async ({ page }) => {
     await page.goto('/#/settings'); await page.getByTestId('media-source').selectOption('sim'); await page.goto('/#/watch/d1/32?paused'); await expect(page.getByTestId('player')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0)
   })

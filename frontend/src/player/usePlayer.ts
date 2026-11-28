@@ -44,6 +44,7 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
 
   function load(sec?: number, frac?: number) {
     const my = ++loadToken; clearTimeout(resolveTimer); clearTimeout(retryTimer); error.value = ''; buffering.value = false
+    retries.value = 0
     const requiredQuality = demoQualityId(settings.quality)
     pendingSeek = { sec, frac }
     sinceSave = 0
@@ -107,7 +108,7 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
     time.value = v.currentTime
     savedPositionMs = Math.round(time.value * 1000)
     v.playbackRate = settings.speed; v.volume = settings.volume / 100; v.muted = muted.value
-    retries.value = 0; send('resolved')
+    send('resolved')
     if (wantPlay) {
       const my = loadToken
       send('play')
@@ -155,7 +156,10 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
     opts.onFinish?.()
   }
   function onError() {
-    const my = loadToken; if (!mediaLoadStarted || state.value === 'idle') return
+    if (!mediaLoadStarted || state.value === 'idle') return
+    // A source and its video can report the same failed attempt.
+    mediaLoadStarted = false
+    const my = loadToken
     save()
     if (retries.value < MAX_AUTO_RETRY) { // 指数退避自动重试
       const wait = backoffMs(retries.value); retries.value++
@@ -166,6 +170,7 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
         failedSeekBookmark = undefined
         restoringPosition = false
         send('retry')
+        mediaLoadStarted = true
         video.value.load()
       }, wait)
       if (state.value !== 'resolving') send('load')
@@ -185,7 +190,6 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
   }
 
   const retry = () => {
-    retries.value = 0
     wantPlay = true
     if (duration.value > 0) load(time.value)
     else load(pendingSeek.sec, pendingSeek.frac)
@@ -250,7 +254,6 @@ export function usePlayer(dramaId: Ref<string>, episode: Ref<number>, opts: { st
       save()
     }
     if (state.value === 'ended') wantPlay = false
-    retries.value = 0
     if (state.value === 'resolving' || !duration.value) load(pendingSeek.sec, pendingSeek.frac)
     else load(mediaSeek?.target ?? failedSeekBookmark ?? video.value?.currentTime ?? time.value)
   })

@@ -178,3 +178,63 @@ it.each(['accepted', 'rejected asynchronously', 'rejected synchronously'] as con
     }
   },
 )
+
+it('counts one retry per media attempt and starts a fresh budget for a new episode', async () => {
+  vi.useFakeTimers()
+  const media = document.createElement('video')
+  const load = vi.spyOn(media, 'load').mockImplementation(() => {})
+  vi.spyOn(media, 'pause').mockImplementation(() => {})
+  Object.defineProperty(media, 'duration', { value: 24 })
+  const episode = ref(1)
+  let player!: ReturnType<typeof usePlayer>
+  const wrapper = mount(defineComponent({
+    setup() {
+      player = usePlayer(ref('d1'), episode, { mode: 'demo', autoplay: false })
+      player.video.value = media
+      return () => h('div')
+    },
+  }), { global: { plugins: [createPinia()] } })
+  try {
+    player.load()
+    await vi.advanceTimersByTimeAsync(260)
+    expect(load).toHaveBeenCalledTimes(1)
+    for (const [index, delay] of [500, 1000].entries()) {
+      player.onMeta()
+      expect(player.state.value).toBe('paused')
+      player.onError()
+      player.onError()
+      player.onMeta()
+      expect(player.retries.value).toBe(index + 1)
+      expect(player.state.value).toBe('resolving')
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(load).toHaveBeenCalledTimes(index + 1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(load).toHaveBeenCalledTimes(index + 2)
+    }
+    player.onMeta()
+    player.onError()
+    expect(player.state.value).toBe('error')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(load).toHaveBeenCalledTimes(3)
+
+    player.retry()
+    await vi.advanceTimersByTimeAsync(260)
+    expect(player.retries.value).toBe(0)
+    expect(load).toHaveBeenCalledTimes(4)
+    player.onError()
+    expect(player.retries.value).toBe(1)
+
+    episode.value = 2
+    await vi.advanceTimersByTimeAsync(260)
+    expect(player.retries.value).toBe(0)
+    expect(load).toHaveBeenCalledTimes(5)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(load).toHaveBeenCalledTimes(5)
+    player.onError()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(load).toHaveBeenCalledTimes(6)
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
