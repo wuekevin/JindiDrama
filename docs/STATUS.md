@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.75`，打包源提交为 `bcc3c8860aaeb721ffd0ecf74adad8757fb0006e`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.76`，打包源提交为 `43ad1112acace31778c0d2c931193abf7f74a505`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .76 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 实际启动、回滚、旧资料续看及屏蔽词键盘聚焦通过 | 主工作区 `build/bin/smoke-20261128.76/` |
 | .75 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 实际启动、回滚、旧资料续看及 GitHub 更新检查通过 | 主工作区 `build/bin/smoke-20261128.75/` |
 | .74 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、回滚、旧资料续看和 GitHub 空频道实读通过 | 主工作区 `build/bin/smoke-20261128.74/` |
 | .73 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、回滚、旧资料续看和片尾重播通过 | 主工作区 `build/bin/smoke-20261128.73/` |
@@ -1559,3 +1560,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 从本地发行源码 `03c02507f23e67e0e44dd3c92dc87d4dc686b488` 构建 Apple Silicon 隔离 Wails 应用，内嵌 69 个文件与生产前端完全一致。测试构建仅为测试域名替换连接目标和证书信任。Go HTTP 传输、中继、票据、原生播放器和 SQLite 均走正常流程。测试清单和分段来自自制样片。
 - 实际打开目录和详情，从播放器的原生音轨菜单选中粤语。目录、主清单、视频与两路音频清单、初始化文件和实际 fMP4 片段共录得 55 个 TLS 请求。主清单和带参数的备用音轨清单均按上游约定请求。普通话播放后切换到粤语，继续保存至 10276 毫秒。完全退出后重启，从界面的 10 秒处续看，重新请求覆盖该时间点的分段。
 - 两次正常退出后会话标记清理，SQLite 完整性、HLS 竞态以及原 .75 双平台 13 项 SHA-256 通过。受控本地 HTTPS 证明无 Docker 的播放路径；授权公网片源与签名后的跨平台验收待完成。证据见 `build/bin/qa-release75-cms-hls-tls/`。[BMad](../_bmad-output/plan-e12-native-hls-audio-date.md)
+
+## E13 .76 累计双平台本地测试候选（2026-11-29）
+
+- 从发行提交 `43ad1112acace31778c0d2c931193abf7f74a505` 构建 `v0.1.0-smoke.20261128.76`。纳入正式签名凭据预检、macOS 正式验签顺序和弹幕屏蔽词无障碍修复。Windows 安装器 22.59 MiB，x64 便携版 32.48 MiB，macOS Universal ZIP 40.98 MiB。NSIS 用 Deflate 压缩，内含与便携版逐字节相同的 x64 主程序。卸载器和 WebView2 引导程序通过核对。Mac ZIP 含 arm64 和 x86_64 两切片，最低均为 macOS 13.0。
+- 两个平台的 13 项 SHA-256 在交付目录移入前后均由项目工具和 `shasum` 复算。三个架构内嵌的 69 个前端文件与浏览器构建逐字节一致。Chromium、WebKit 各 434 项，按位置和名称匹配全部 17 个文件的用例清单。Vitest 135 项、Go 全量及 vet、Node 发行测试 25 项、Python 26 项及发行源码夹具通过。Go 生产源码、三种二进制与 npm 完整依赖扫描未报告已知漏洞。
+- Apple Silicon 从原始 ZIP 通过实际启动、正常退出、活动 WAL 回滚、.67.2 资料的第 80 集 12 秒续看，以及屏蔽词键盘名称和重启保留。用实际 GitHub API 验证两个更新频道，均无下载项。低可用空间时首次系统解包失败，释放隔离缓存后对同一校验归档复验成功。首次浏览器进程随执行环境中止，并跑时遇到磁盘空间不足。保留已通过的用例日志，在相同前端摘要下串行分批补齐。
+- 本次应用使用本地测试标识，Mac 临时签名，Windows 成品无正式签名。GitHub 最新已通过仍是 .67.2，.76 的 Windows 和 Intel Mac 运行、托管打包、正式签名与公证、签名版在线升级以及授权公网片源待验收。[BMad](../_bmad-output/plan-e13-local-candidate76-packages.md)
