@@ -1537,3 +1537,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 从原始 .75 Universal ZIP 核对主程序和 Info.plist，通过 macOS LaunchServices 定向打开该测试应用。两次使用独立临时资料目录。无链接对照按「上次观看」打开第 80 集，显示 12 秒；冷启动打开第 32 集链接时落在对应剧集并保持暂停。
 - 播放中再次打开同一链接会暂停，且保存正在观看的进度。超过已更新集数的链接和带未支持查询参数的链接均未改变当前剧集或播放时间。窗口最小化后打开另一部剧的详情链接，macOS 恢复原窗口，进程 PID 不变。
 - 两个会话正常退出，SQLite 完整性通过，原第 80 集书签和新增第 32 集进度同时保留。Go 分享协议竞态和 .75 双平台 13 项 SHA-256 复验通过。证据见 `build/bin/qa-release75-native-share-links/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
+
+## E13 .75 Apple Silicon 异常退出诊断与进度恢复（2026-11-28）
+
+- 使用原始 .75 Universal ZIP 中字节匹配的应用与隔离资料，分别在启动标记为 `S` 和桌面就绪标记为 `R` 时强制终止测试进程。各自重启时只记录一次诊断，区分「窗口就绪前」和「窗口就绪后」，记录版本、架构和启动时间，并回收旧标记。
+- 窗口就绪后终止前，实际播放第 80 集并确认 15917 毫秒进度已提交。重启回到该集原断点附近，收藏、搜索、评论、弹幕和设置保持。随后两次正常退出均清空运行标记，再启动没有重复报告。SQLite 完整性、观测模块竞态测试和双平台 13 项 SHA-256 均通过。证据见 `build/bin/qa-release75-interrupted-session/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
