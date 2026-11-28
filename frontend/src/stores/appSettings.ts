@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { onScopeDispose, ref, watch } from 'vue'
 import { isPlaybackSpeed, normalizePlayMode, type PlayMode } from '@/player/preferences'
 import { normalizeDemoQuality, type DemoQuality } from '@/player/demoMedia'
 import { loadCachedSetting, saveSetting, setWindowCloseSetting, LS, windowTrayAvailable } from '@/bindings'
@@ -62,10 +62,17 @@ export const useAppSettings = defineStore('appSettings', () => {
   const s = ref<AppSettings>(init)
   const canCloseToTray = ref(false)
   windowTrayAvailable()?.then((supported) => { canCloseToTray.value = supported }).catch(() => {})
+  const systemAppearance = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: light)') : undefined
+  function applySystemAppearance() {
+    if (s.value.theme === 'system') applyTheme()
+  }
+  systemAppearance?.addEventListener('change', applySystemAppearance)
+  onScopeDispose(() => systemAppearance?.removeEventListener('change', applySystemAppearance))
   watch(s, () => { saveSetting(LS.app, s.value); applyTheme() }, { deep: true })
   function applyTheme() {
-    const sys = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches
-    document.documentElement.dataset.theme = s.value.theme === 'system' ? (sys ? 'light' : 'dark') : s.value.theme
+    document.documentElement.dataset.theme = s.value.theme === 'system'
+      ? (systemAppearance?.matches ? 'light' : 'dark')
+      : s.value.theme
     document.documentElement.style.setProperty('--ui-font-scale', s.value.fontSize === '大' ? '1.08' : s.value.fontSize === '小' ? '0.94' : '1')
     document.documentElement.style.setProperty('--user-zoom', String(s.value.dpi / 100))
   }

@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { useAppSettings, normalizeKey } from './appSettings'
 describe('app settings', () => {
   beforeEach(() => { localStorage.clear(); setActivePinia(createPinia()) })
@@ -29,6 +30,36 @@ describe('app settings', () => {
     localStorage.setItem('jindi.settings.v1', JSON.stringify({ dpi }))
     expect(useAppSettings().s.dpi).toBe(dpi)
     expect(document.documentElement.style.getPropertyValue('--user-zoom')).toBe(String(dpi / 100))
+  })
+  it('applies system changes only in system mode and unsubscribes on disposal', async () => {
+    const query = Object.assign(new EventTarget(), { matches: false })
+    const unsubscribe = vi.spyOn(query, 'removeEventListener')
+    const raw = JSON.stringify({ theme: 'system' })
+    localStorage.setItem('jindi.settings.v1', raw)
+    vi.stubGlobal('matchMedia', () => query)
+    try {
+      const settings = useAppSettings()
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      query.matches = true
+      query.dispatchEvent(new Event('change'))
+      expect(document.documentElement.dataset.theme).toBe('light')
+      expect(localStorage.getItem('jindi.settings.v1')).toBe(raw)
+      settings.s.theme = 'light'
+      await nextTick()
+      query.matches = false
+      query.dispatchEvent(new Event('change'))
+      expect(document.documentElement.dataset.theme).toBe('light')
+      settings.s.theme = 'system'
+      await nextTick()
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      settings.$dispose()
+      expect(unsubscribe).toHaveBeenCalledWith('change', expect.any(Function))
+      query.matches = true
+      query.dispatchEvent(new Event('change'))
+      expect(document.documentElement.dataset.theme).toBe('dark')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
   it('reset restores defaults', () => { const a = useAppSettings(); a.s.theme = 'light'; a.reset(); expect(a.s.theme).toBe('dark') })
 })

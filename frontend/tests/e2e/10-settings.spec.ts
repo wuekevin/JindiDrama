@@ -743,6 +743,40 @@ test.describe('10 应用设置', () => {
       await expect(html).toHaveCSS('--user-zoom', '1.4')
     })
   }
+  test('follows live system appearance until a fixed theme is selected', async ({ page }, testInfo) => {
+    const html = page.locator('html')
+    async function changeAppearance(colorScheme: 'light' | 'dark') {
+      await page.emulateMedia({ colorScheme })
+      // Let rendering and media query change handlers settle before checking a fixed theme.
+      await page.evaluate(() => new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    }
+    await changeAppearance('dark')
+    await page.getByTestId('theme-system').click()
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    const saved = await page.evaluate(() => localStorage.getItem('jindi.settings.v1'))
+    expect(JSON.parse(saved!).theme).toBe('system')
+    await page.screenshot({ path: testInfo.outputPath('system-dark.png') })
+    await changeAppearance('light')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.screenshot({ path: testInfo.outputPath('system-light.png') })
+    await changeAppearance('dark')
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    expect(await page.evaluate(() => localStorage.getItem('jindi.settings.v1'))).toBe(saved)
+    await changeAppearance('light')
+    await page.reload()
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.getByTestId('theme-dark').click()
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    await changeAppearance('dark')
+    await changeAppearance('light')
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    await page.getByTestId('theme-light').click()
+    await changeAppearance('dark')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await page.getByTestId('theme-system').click()
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+  })
   test('DPI slider scales UI', async ({ page }) => { const w0 = (await page.locator('.nav').boundingBox())!.width; await page.getByTestId('dpi').fill('120'); await expect.poll(async () => (await page.locator('.nav').boundingBox())!.width).toBeGreaterThan(w0 * 1.1) })
   test('danmaku settings are shared with player settings', async ({ page }) => { await page.getByTestId('s-dm-size').fill('22'); await page.goto('/#/watch/d1/32?panel=danmaku&paused&t=100'); await expect(page.getByTestId('dm-size')).toHaveValue('22') })
   test('cache: change path, clear with confirm', async ({ page }) => {
