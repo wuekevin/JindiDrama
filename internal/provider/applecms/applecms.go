@@ -400,8 +400,11 @@ func (p *Provider) detail(ctx context.Context, id string) (provider.Drama, map[i
 		return provider.Drama{}, nil, record{}, err
 	}
 	items := data.List
-	if len(items) != 1 || scalar(items[0].ID).decimal(30) != vodID {
+	if len(items) == 0 {
 		return provider.Drama{}, nil, record{}, provider.ErrNotFound
+	}
+	if len(items) != 1 || scalar(items[0].ID).decimal(30) != vodID {
+		return provider.Drama{}, nil, record{}, errUpstream
 	}
 	item := items[0]
 	switch item.publicationStatus() {

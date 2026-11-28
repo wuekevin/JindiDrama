@@ -283,8 +283,9 @@ func TestUpstreamFailuresHaveFixedErrors(t *testing.T) {
 		{"duplicate list field", http.StatusOK, `{"code":1,"list":[],"liſt":[]}`, errUpstream},
 		{"duplicate publication field", http.StatusOK, `{"code":1,"list":[{"vod_id":42,"vod_name":"同一剧","vod_status":1,"VOD_STATUS":1}]}`, errUpstream},
 		{"duplicate restriction field", http.StatusOK, `{"code":1,"list":[{"vod_id":42,"vod_name":"同一剧","locked":false,"\u006cocked":false}]}`, errUpstream},
-		{"other title", http.StatusOK, `{"code":1,"list":[{"vod_id":43,"vod_name":"其他剧"}]}`, provider.ErrNotFound},
-		{"multiple titles", http.StatusOK, `{"code":1,"list":[{"vod_id":42,"vod_name":"同一剧"},{"vod_id":43,"vod_name":"其他剧"}]}`, provider.ErrNotFound},
+		{"empty detail list", http.StatusOK, `{"code":1,"list":[]}`, provider.ErrNotFound},
+		{"other title", http.StatusOK, `{"code":1,"list":[{"vod_id":43,"vod_name":"其他剧"}]}`, errUpstream},
+		{"multiple titles", http.StatusOK, `{"code":1,"list":[{"vod_id":42,"vod_name":"同一剧"},{"vod_id":43,"vod_name":"其他剧"}]}`, errUpstream},
 		{"oversize streamed body", http.StatusOK, strings.Repeat(" ", maxResponseBytes+1), errUpstream},
 		{"too many records", http.StatusOK, `{"code":1,"list":[` + strings.Repeat("{},", maxRecords) + "{}]}", errUpstream},
 	}
@@ -300,10 +301,8 @@ func TestUpstreamFailuresHaveFixedErrors(t *testing.T) {
 			if drama, err := p.Drama(t.Context(), p.idPrefix+"42"); err != tt.err || drama.ID != "" {
 				t.Fatalf("unexpected failure result: %+v, %v", drama, err)
 			}
-			if tt.name == "valid detail mixed with invalid" || strings.HasPrefix(tt.name, "duplicate ") {
-				if ticket, err := p.ResolvePlayback(t.Context(), p.idPrefix+"42", 1); err != errUpstream || len(ticket.Sources) != 0 {
-					t.Fatalf("unexpected playback result: %+v, %v", ticket, err)
-				}
+			if ticket, err := p.ResolvePlayback(t.Context(), p.idPrefix+"42", 1); err != tt.err || len(ticket.Sources) != 0 {
+				t.Fatalf("unexpected playback result: %+v, %v", ticket, err)
 			}
 		})
 	}

@@ -1431,3 +1431,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 草稿、公开发行元数据和公开下载复验无凭据读取 GitHub 上的同轮任务及交付 Artifact。要求必要的任务 ID、步骤顺序和结果与保存记录一致，且实际 Artifact 的 ID、大小、SHA-256 和构建归属对应已验证的原始 ZIP。任务返回顺序和非必要字段可变化。现场证据不可读或不符时停止验收。离线 smoke 入口继续用已有记录复验。[GitHub 任务 API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) · [GitHub Artifact API](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact) · [BMad](../_bmad-output/plan-e13-verify-live-actions-evidence.md)
 - Node 22 和 Node 26 各通过 20 项发行测试。夹具覆盖现场任务失败、任务与步骤身份变化、Artifact 404、过期、大小、摘要、ID 或构建归属变化。公开模式在现场 Artifact 不可读时不发送附件请求。以 GitHub .67.2 验证公共 API 的实际字段和 macOS Artifact 身份，两平台原始 smoke ZIP 及内部 13 项再验通过。正式签名交付及本批托管验收仍待验证。
+
+## E12 苹果 CMS 错误详情可重试（2026-11-28）
+
+- 苹果 CMS 单剧详情返回其他 ID 或多条结果时，应用显示可重试的目录错误。空列表与明确下架仍显示未找到。Go 拒绝为错误详情颁发票据，前端也拦截桌面桥传来的错 ID。用户重试后可在同一路由恢复原剧目，其他 Provider 的详情行为沿用原约定。[苹果 CMS V10 单剧查询](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L40-L46) · [BMad](../_bmad-output/plan-e12-cms-exact-detail-retry.md)
+- Go 全量、vet 和苹果 CMS 竞态、前端类型检查与生产构建、Vitest 135 项通过。Chromium 和 WebKit 的片源目录和播放各 93 项通过。Chromium 首次遇磁盘空间不足，清理后用同一前端摘要重跑通过。Apple Silicon Wails 隔离构建使用合成 CMS 传输和项目内样片，实际显示详情错误、重试同一剧目并播放第 1 集。正常退出后保存 3043 ms，SQLite 完整性为 `ok`。隔离应用包含与浏览器生产构建相同的 69 个前端文件字节。授权公网片源及新源码的跨平台成品仍待验收。

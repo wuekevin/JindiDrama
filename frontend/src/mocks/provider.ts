@@ -242,7 +242,10 @@ export async function getDetail(id: string, mode: 'normal'|'error' = 'normal', c
       const detail = await loadProviderDetail(id, true)
       if (!detail) throw new Error('目录暂不可用')
       const [record, episodes, metadata] = detail
-      if (record?.id !== id) return null
+      if (record?.id !== id) {
+        if (appleCMS) throw new Error('苹果 CMS 目录暂不可用')
+        return null
+      }
       const drama = providerCard(record)
       const genre = metadata?.genreId
       const credits = metadata?.cast?.length || metadata?.directors?.length

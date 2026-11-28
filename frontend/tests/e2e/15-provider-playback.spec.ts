@@ -386,6 +386,10 @@ test('CMS detail and playback use the combined bridge and retry without falling 
     app.CatalogDetail = async (requested: string) => {
       detail.calls.push(requested)
       if (detail.calls.length === 1) throw new Error('片源暂不可用')
+      if (detail.calls.length === 2) return {
+        drama: { id: id + '9', title: '响应中的错误剧目', tags: [], summary: '错误剧目快照', episodeCount: 1, updatedTo: 1 },
+        episodes: [{ id: 'wrong-episode', dramaId: id + '9', index: 1, available: true }],
+      }
       return {
         drama: { id, title, tags: [], summary: '一致的剧目快照', episodeCount: 3, updatedTo: 3 },
         episodes: [1, 2, 3].map((index) => ({ id: 'episode-' + index, dramaId: id, index, available: index === 3 })),
@@ -393,7 +397,13 @@ test('CMS detail and playback use the combined bridge and retry without falling 
     }
   }, { id: cmsId, title: cmsTitle })
   await page.getByRole('region', { name: '片源目录' }).getByTestId('drama-card').click()
-  await expect(page.getByTestId('error')).toBeVisible()
+  await expect(page.getByTestId('error')).toContainText('片源暂不可用')
+  const detailURL = page.url()
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page.getByTestId('error')).toContainText('苹果 CMS 目录暂不可用')
+  await expect(page).toHaveURL(detailURL)
+  await expect(page.getByText('响应中的错误剧目')).toHaveCount(0)
+  expect(await calls(page)).toEqual([])
   await page.getByRole('button', { name: '重试' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(cmsTitle)
   await expect(page.getByRole('button', { name: '第2集' })).toBeDisabled()
@@ -402,7 +412,7 @@ test('CMS detail and playback use the combined bridge and retry without falling 
   const detail = await page.evaluate(() => (window as unknown as {
     combinedCMSDetail: { calls: string[]; legacyCalls: string[] }
   }).combinedCMSDetail)
-  expect(detail).toEqual({ calls: [cmsId, cmsId, cmsId], legacyCalls: [] })
+  expect(detail).toEqual({ calls: [cmsId, cmsId, cmsId, cmsId], legacyCalls: [] })
   expect(await calls(page)).toEqual(['catalog:' + cmsId + ':3'])
 })
 
