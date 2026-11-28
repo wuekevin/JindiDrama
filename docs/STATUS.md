@@ -1487,3 +1487,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 在 .75 成品使用的同一生产前端摘要下，补跑 14 个测试文件。与前次三组专项合并后，Chromium 和 WebKit 各通过 434 项，用例名称及文件位置逐项匹配 17 个测试文件的完整清单，无缺项、重复或重试。
 - 每个浏览器留存十个页面的默认窗口截图，以及 1180×720 下十个页面在 100% 和 220% 的截图及键盘、鼠标交互记录。截图尺寸及 SHA-256 已记录。Windows 和 macOS 测试包的 13 项 SHA-256 再次与原清单相符。
 - 只读预检确认 GitHub Actions 允许执行，CI 和打包工作流启用，.75 源提交目前没有托管运行。拟用测试分支尚未创建。正式签名所用环境、仓库级 Actions secrets 和 Release 均未配置或创建。当前候选的 Windows、Intel Mac 实机及正式发行相关验收仍待完成。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
+
+## E13 .75 成品媒体及随包声明复核（2026-11-28）
+
+- 从原始安装包和 Universal ZIP 重新解出 Windows x64、macOS arm64 和 x86_64 程序，各自的 69 个内嵌前端文件与生产构建逐字节一致。12 个演示视频与发行源码一致，逐帧亮度与 `testsrc2` 参考图案吻合。抽样的音轨与登记的 330、440、550 Hz 正弦音吻合。演示海报由应用生成，授权片源仍单独联调。[演示媒体来源](../frontend/public/demo/README.md)
+- 从成品读取 Go 构建元数据，Windows 33 个和 macOS 每架构 26 个链接模块的版本与随包清单一致，并逐项核对原许可文本。两平台的八项前端许可、Go 标准库许可和专利声明均匹配，随包隐私说明与仓库源文件一致。
+- Windows 安装包的两个 NSIS 插件与 NSIS 3.13 原文件一致，压缩方式为 Deflate，随包 WebView2 引导程序与 Wails 2.17.1 依赖中的文件一致。Windows 与 macOS 的 13 项 SHA-256 再次复验通过。[NSIS 许可](https://nsis.sourceforge.io/License) · [Microsoft WebView2 分发文档](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
