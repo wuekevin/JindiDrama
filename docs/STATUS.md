@@ -1481,3 +1481,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Windows 7 项与 macOS 6 项 SHA-256 在最终本地目录均由项目工具和 `shasum` 复算通过。三个架构各内嵌相同的 69 个前端文件和 5 个目录。Chromium、WebKit 的设置、片源目录和播放专项各 140 项，Vitest 135 项、类型检查、生产构建、Go 全量及 vet、Node 发行测试 20 项和 Python 25 项通过。工作流静态检查和发行源码夹具通过。生产源码、三种二进制与 npm 依赖扫描未报告已知漏洞。
 - Apple Silicon 使用原始 .75 ZIP 验证实际启动、正常退出和活动 WAL 回滚。用隔离的 .67.2 数据副本从第 80 集 12 秒续看，原数据摘要未变。实际查询 GitHub 稳定与预发布频道，均无下载项。测试后 SQLite 完整性为 `ok`。
 - 本地 Windows 成品待正式签名，macOS 使用测试应用标识和临时签名。Windows 和 Intel Mac 原生、当前候选的 GitHub 托管验收、正式签名及公证、签名版在线升级和真实授权片源仍待完成。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
+
+## E13 .75 全量双浏览器回归与托管预检（2026-11-28）
+
+- 在 .75 成品使用的同一生产前端摘要下，补跑 14 个测试文件。与前次三组专项合并后，Chromium 和 WebKit 各通过 434 项，用例名称及文件位置逐项匹配 17 个测试文件的完整清单，无缺项、重复或重试。
+- 每个浏览器留存十个页面的默认窗口截图，以及 1180×720 下十个页面在 100% 和 220% 的截图及键盘、鼠标交互记录。截图尺寸及 SHA-256 已记录。Windows 和 macOS 测试包的 13 项 SHA-256 再次与原清单相符。
+- 只读预检确认 GitHub Actions 允许执行，CI 和打包工作流启用，.75 源提交目前没有托管运行。拟用测试分支尚未创建。正式签名所用环境、仓库级 Actions secrets 和 Release 均未配置或创建。当前候选的 Windows、Intel Mac 实机及正式发行相关验收仍待完成。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
