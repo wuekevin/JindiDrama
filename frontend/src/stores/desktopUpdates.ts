@@ -4,6 +4,7 @@ import { cancelUpdateDownload, checkUpdate, downloadUpdate, getUpdateChannel, op
 import { useToastStore } from '@/stores/toast'
 
 const checkKey = (channel: UpdateChannel) => channel === 'preview' ? 'jindi.last-update-check.preview' : 'jindi.last-update-check'
+const updateCheckRateLimitMessage = 'GitHub 检查更新请求过于频繁，请稍后重试'
 
 export const useDesktopUpdates = defineStore('desktopUpdates', () => {
   const toast = useToastStore()
@@ -111,8 +112,9 @@ export const useDesktopUpdates = defineStore('desktopUpdates', () => {
       if (result.hasUpdate) report(`发现新版本 ${result.latest}`, 'success')
       else if (result.noRelease) report(channel.value === 'preview' ? '暂无可用发布版本' : '暂无正式发布版本', 'success')
       else report('暂无可用更新', 'success')
-    } catch {
-      report('检查更新失败，请稍后重试', 'error')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : error
+      report(message === updateCheckRateLimitMessage ? updateCheckRateLimitMessage : '检查更新失败，请稍后重试', 'error')
     } finally {
       checking.value = false
     }

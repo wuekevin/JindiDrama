@@ -190,6 +190,9 @@ func readReleaseJSON(ctx context.Context, client *http.Client, api string, targe
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, false, nil
 	}
+	if isGitHubRateLimited(resp) {
+		return nil, false, errors.New("GitHub 检查更新请求过于频繁，请稍后重试")
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, false, fmt.Errorf("检查更新失败：服务返回 %d", resp.StatusCode)
 	}
@@ -201,6 +204,11 @@ func readReleaseJSON(ctx context.Context, client *http.Client, api string, targe
 		return nil, false, errors.New("检查更新失败：响应无法解析")
 	}
 	return resp.Header, true, nil
+}
+
+func isGitHubRateLimited(resp *http.Response) bool {
+	return resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden &&
+		(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")
 }
 
 // Compare compares full SemVer versions with or without the conventional v prefix.

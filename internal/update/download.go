@@ -166,8 +166,7 @@ func (r updateReadback) Read(p []byte) (int, error) {
 func assetResponseError(resp *http.Response) error {
 	status := resp.StatusCode
 	switch {
-	case status == http.StatusTooManyRequests || status == http.StatusForbidden &&
-		(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""):
+	case isGitHubRateLimited(resp):
 		return errors.New("GitHub 下载请求过于频繁，请稍后重试或前往发布页下载")
 	case status == http.StatusForbidden || status == http.StatusUnauthorized:
 		return errors.New("GitHub 拒绝下载该安装包，请前往发布页确认访问权限")

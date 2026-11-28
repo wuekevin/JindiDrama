@@ -75,6 +75,60 @@ func TestCheckNoReleaseAndErrors(t *testing.T) {
 	}
 }
 
+func TestCheckReportsGitHubRateLimit(t *testing.T) {
+	const limited = "GitHub 检查更新请求过于频繁，请稍后重试"
+	for _, channel := range []struct {
+		name  string
+		check func(context.Context, *http.Client, string, string) (Result, error)
+	}{{"stable", Check}, {"preview", CheckPreview}} {
+		for _, tc := range []struct {
+			name, header, value, want string
+			status                    int
+		}{
+			{"429", "", "", limited, http.StatusTooManyRequests},
+			{"primary", "X-RateLimit-Remaining", "0", limited, http.StatusForbidden},
+			{"secondary", "Retry-After", "60", limited, http.StatusForbidden},
+			{"forbidden without limit headers", "", "", "检查更新失败：服务返回 403", http.StatusForbidden},
+			{"forbidden", "X-RateLimit-Remaining", "5", "检查更新失败：服务返回 403", http.StatusForbidden},
+			{"unavailable", "Retry-After", "60", "检查更新失败：服务返回 503", http.StatusServiceUnavailable},
+		} {
+			t.Run(channel.name+"/"+tc.name, func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					if tc.header != "" {
+						w.Header().Set(tc.header, tc.value)
+					}
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte("remote response details"))
+				}))
+				defer server.Close()
+				result, err := channel.check(t.Context(), nil, server.URL, "v0.1.0")
+				if err == nil || err.Error() != tc.want {
+					t.Fatalf("check error = %v, want %q", err, tc.want)
+				}
+				if result.HasUpdate || result.NoRelease || result.URL != "" || result.Download != nil {
+					t.Fatalf("check returned unexpected release state: %+v", result)
+				}
+			})
+		}
+	}
+}
+
+func TestCheckPreviewDoesNotOfferPartialResultsWhenRateLimited(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Query().Get("page") == "1" {
+			w.Header().Set("Link", `<https://example.invalid/releases?page=2>; rel="next"`)
+			_, _ = w.Write([]byte(`[{"draft":false,"prerelease":true,"tag_name":"v2.0.0-rc.1","html_url":"` + releaseURLPrefix + `v2.0.0-rc.1"}]`))
+			return
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	result, err := CheckPreview(t.Context(), nil, server.URL, "v1.0.0")
+	if err == nil || err.Error() != "GitHub 检查更新请求过于频繁，请稍后重试" || result.HasUpdate || result.URL != "" {
+		t.Fatalf("preview must discard a partial candidate when rate limited: %+v, %v", result, err)
+	}
+}
+
 func TestReleasePageTag(t *testing.T) {
 	for _, link := range []string{
 		releaseURLPrefix + "v1.2.3", releaseURLPrefix + "v1.2.3-rc.2", releaseURLPrefix + "1.2.3", releaseURLPrefix + "v1.2.3%2Bbuild",

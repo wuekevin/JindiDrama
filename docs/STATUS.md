@@ -1362,3 +1362,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 基线复现已保存的稳定发布记录有效、GitHub 最新正式频道却仍为旧版时，公开下载验收仍会下载并通过 11 项。修复后，`--verify-release-public-downloads` 先校验本地交付和标签，再无凭据查询稳定 `/latest` 或预发布的准确标签。现场版本 ID、标签、正文和附件与交付包核对成功后，从现场 ID 发起下载。
 - 夹具验证旧版、404、发行 ID 不匹配或现场缺少附件时发出零次附件请求。匹配时即使保存记录含有旧附件 ID，也只请求 11 个现场 ID，并验证完整字节。草稿和元数据专用入口保留，继续核对 GitHub 当前 Git 标签。回退使用保存 ID 的对照代码正确失败。
 - Node 22 和 Node 26 各通过 19 项发行测试。真实公开 API 稳定端点返回 404，发布列表返回 200 且为空。重新核对 .67.2 的两份真实 GitHub ZIP 及 .73 本地清单。带签名的正式版公开下载和桌面实际升级仍待发布。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) · [BMad](../_bmad-output/plan-e13-verify-live-release-channel.md)
+
+## E13 检查更新的 GitHub 限流提示（2026-11-28）
+
+- 稳定和预发布检查共用安装包下载的 GitHub 限流判定。HTTP 429、额度耗尽的 403，以及带 `Retry-After` 的 403 显示「GitHub 检查更新请求过于频繁，请稍后重试」。普通 403 和服务错误保留原失败提示。预发布后续分页限流时撤下候选，等完整检查成功再显示版本。
+- 设置页和通知面板共用固定应用文案。浏览器桥接夹具覆盖字符串和 `Error`、普通拒绝、撤下旧下载入口、保留上次成功时间及界面显示和手动复查恢复。[GitHub 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+- Chromium 和 WebKit 设置专项各 47 项、Vitest 135 项、前端类型检查与生产构建、Go 全量、vet 和更新模块竞态测试通过。发布候选的原生复验留待集中批次。[BMad](../_bmad-output/plan-e13-update-check-rate-limit.md)

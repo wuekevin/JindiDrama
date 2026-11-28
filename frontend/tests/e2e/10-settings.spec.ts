@@ -330,6 +330,64 @@ test('desktop notifications share available releases, persist read state and cle
   await expect(unread).toHaveCount(0)
 })
 
+test('shows GitHub update rate limiting across settings and the notification panel', async ({ page }) => {
+  const limited = 'GitHub 检查更新请求过于频繁，请稍后重试'
+  await page.addInitScript((limited) => {
+    let checks = 0
+    Object.assign(window, { go: { app: { App: {
+      GetUpdateChannel: async () => 'stable',
+      AppVersion: async () => 'v0.1.0',
+      CheckUpdate: async () => {
+        switch (++checks) {
+          case 2: throw limited
+          case 3: throw new Error(limited)
+          case 4: throw new Error('fixture: upstream prohibited')
+          default: return { current: 'v0.1.0', latest: 'v0.2.0', hasUpdate: true,
+            noRelease: false, channel: 'stable', url: 'https://github.com/wuekevin/JindiDrama/releases/tag/v0.2.0', notes: '' }
+        }
+      },
+    } } } })
+  }, limited)
+  await page.goto('/#/settings')
+  const check = page.getByTestId('check-update')
+  const release = page.getByTestId('open-release')
+  const checkedAt = page.getByTestId('last-check')
+  const timestamp = () => page.evaluate(() => localStorage.getItem('jindi.last-update-check'))
+  await check.click()
+  await expect(release).toBeVisible()
+  await expect(checkedAt).toContainText('上次成功检查')
+  const displayedCheck = await checkedAt.innerText()
+  const lastSuccess = await timestamp()
+  expect(lastSuccess).toBeTruthy()
+
+  await check.click()
+  await expect(page.getByTestId('toast').last()).toHaveText(limited)
+  await expect(release).toHaveCount(0)
+  await expect(checkedAt).toHaveText(displayedCheck)
+  expect(await timestamp()).toBe(lastSuccess)
+
+  const bell = page.getByRole('button', { name: '通知' })
+  await bell.click()
+  const dialog = page.getByRole('dialog', { name: '更新通知' })
+  const status = dialog.getByRole('status')
+  const checkInPanel = dialog.getByRole('button', { name: '检查更新' })
+  await expect(status).toHaveText(limited)
+  await checkInPanel.click()
+  await expect(status).toHaveText(limited)
+  await expect(dialog.getByRole('button', { name: '前往下载 v0.2.0' })).toHaveCount(0)
+  expect(await timestamp()).toBe(lastSuccess)
+
+  await checkInPanel.click()
+  await expect(status).toHaveText('检查更新失败，请稍后重试')
+  expect(await timestamp()).toBe(lastSuccess)
+  await dialog.getByRole('button', { name: '关闭' }).click()
+  await expect(checkedAt).toHaveText(displayedCheck)
+  await bell.click()
+  await checkInPanel.click()
+  await expect(status).toHaveText('发现新版本 v0.2.0')
+  await expect(dialog.getByRole('button', { name: '前往下载 v0.2.0' })).toBeVisible()
+})
+
 test('reads the release notes as scrollable plain text and clears stale candidates', async ({ page, browserName }, testInfo) => {
   await page.addInitScript(() => {
     let channel = 'stable'
