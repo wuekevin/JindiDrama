@@ -146,7 +146,7 @@ xcrun notarytool log "<提交编号>" --keychain-profile "<档案名>"
 1. 在拟发布提交上以 `release` 模式运行 `package` 工作流。macOS 归档解包后还会核对 Developer ID Application 签名、两个架构的加固运行时与安全时间戳。签名、公证、双平台验收和下载复验全部通过后，会产生 `release-handoff-<版本>-attempt-<轮次>`。如果一轮失败，重跑全部任务或重新发起打包，使两个平台产物来自同一轮。保存原始交付 ZIP，再解压到干净目录。原始 ZIP 用于后续核对。
 2. 在本地仓库准备指向构建提交的拟发布标签。运行 `node scripts/package-checksums.mjs --verify-release-tag v0.1.0 "<解压目录>"`，将 `v0.1.0` 替换为拟发布标签。命令校验交付包内全部文件的 SHA-256，以及发行说明中的版本和构建提交。核对说明中的 GitHub 打包运行和轮次后再发布。
 3. 在 GitHub 上准备指向构建提交的版本标签。用 `RELEASE-NOTES.md` 和交付包内全部文件建立 GitHub Release 草稿。预发布标签须标记为预发布。[GitHub Release 管理](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
-4. 用已登录的 GitHub CLI 查询草稿 ID。按照发行说明里的运行编号和尝试次数查询 Actions 任务，并查询同轮交付包的 Artifact ID。用 Node 和 Python 3 核对草稿正文、远程标签、打包任务的签名、公证及原生验收步骤、GitHub 原始 ZIP 和其中的每个文件。示例中的 ID、运行编号、尝试次数、版本和目录需替换为本次发行值。JSON 和原始 ZIP 保存到解压目录之外。核验成功后由维护者发布。
+4. 用已登录的 GitHub CLI 查询草稿 ID。按照发行说明里的运行编号和尝试次数查询 Actions 任务，并查询同轮交付包的 Artifact ID。用 Node 和 Python 3 核对草稿正文、远程标签、打包任务的签名、公证及原生验收步骤、GitHub 原始 ZIP 和其中的每个文件。示例中的 ID、运行编号、尝试次数、版本和目录需替换为本次发行值。JSON 和原始 ZIP 保存到解压目录之外。正式复验还会无凭据读取 GitHub 同轮任务和交付 Artifact 元数据，核对已保存的证据。工作流 Artifact 可读取时完成复验，核验成功后由维护者发布。
 
 ```sh
 gh api --paginate repos/wuekevin/JindiDrama/releases --jq '.[] | select(.draft) | [.id, .tag_name] | @tsv'
@@ -167,7 +167,7 @@ curl -q --fail --silent --show-error https://api.github.com/repos/wuekevin/Jindi
 node scripts/package-checksums.mjs --verify-release-public-downloads v0.1.0 "<解压目录>" release-public.json release-jobs.json release-handoff.zip release-artifact.json
 ```
 
-命令先校验保存的发布信息及交付包，再无凭据查询 GitHub 当前公开版本。稳定版使用桌面应用的 `/latest`，预发布使用对应标签。只有现场版本与保存记录、交付包匹配时，才从现场响应中的附件 ID 下载所有文件，并复算长度与 SHA-256。下载完成后，命令复查公开频道、附件 ID 和远程标签，确认仍对应本次下载和构建提交。若只需用保存的发布信息核对交付包和 GitHub 当前标签，可使用相同参数运行 `--verify-release-published`。随后还需用上一版桌面应用实际发现、下载并安装新包，核对升级。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases)
+命令先校验保存的发布信息及交付包。随后无凭据复核远程标签、同轮任务及交付 Artifact，再查询 GitHub 当前公开版本。交付 Artifact 必须仍可读取。稳定版使用桌面应用的 `/latest`，预发布使用对应标签。只有现场版本与保存记录、交付包匹配时，才从现场响应中的附件 ID 下载所有文件，并复算长度与 SHA-256。下载完成后，命令复查公开频道、附件 ID 和远程标签，确认仍对应本次下载和构建提交。若只需核对保存的发布信息、交付包及 GitHub 当前标签、任务和 Artifact，可使用相同参数运行 `--verify-release-published`。随后还需用上一版桌面应用实际发现、下载并安装新包，核对升级。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases)
 
 #### Windows 证书库签名
 

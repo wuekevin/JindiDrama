@@ -132,6 +132,7 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   const githubFetchFixture = join(cwd, 'github-fetch-fixture.mjs')
   const publicRequestsFile = join(cwd, 'public-asset-requests.log')
   const api = 'https://api.github.com/repos/' + repository
+  const jobsURL = api + '/actions/runs/' + runID + '/attempts/' + attempt + '/jobs?per_page=100'
   const ref = 'refs/tags/' + version
   const refURL = api + '/git/ref/tags/' + encodeURIComponent(version)
   const annotationSHA = git(cwd, 'rev-parse', ref)
@@ -217,8 +218,8 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
     ['verify-windows-download', ['verify downloaded Windows packages']],
     ['verify-macos-intel', ['verify the downloaded Universal archive on Intel']],
     ['assemble-release', ['assemble and verify the release handoff']],
-  ].map(([name, names]) => ({
-    name, workflow_name: 'package', run_id: Number(runID), run_attempt: Number(attempt), head_sha: sha,
+  ].map(([name, names], index) => ({
+    id: index + 200, name, workflow_name: 'package', run_id: Number(runID), run_attempt: Number(attempt), head_sha: sha,
     run_url: 'https://api.github.com/repos/' + repository + '/actions/runs/' + runID,
     status: 'completed', conclusion: 'success',
     steps: names.map((name, index) => ({ name, status: 'completed', conclusion: 'success', number: index * 2 + 5 })),
@@ -227,13 +228,17 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
     releaseJobs = jobs, total = releaseJobs.length, releaseArtifact = artifact, published = false,
     downloadPublic = false, corruptPublic = false, tagResponses = annotatedResponses,
     candidate = version, directory = output, publicMetadata = { body: data }, finalMetadata,
+    liveJobs = { body: { total_count: jobs.length, jobs } }, liveArtifact = { body: releaseArtifact },
   } = {}) {
     await writeFile(draftFile, JSON.stringify(data))
     await writeFile(jobsFile, JSON.stringify({ total_count: total, jobs: releaseJobs }))
     await writeFile(artifactFile, JSON.stringify(releaseArtifact))
     const path = data.prerelease ? 'tags/' + encodeURIComponent(candidate) : 'latest'
     const liveResponses = finalMetadata ? [publicMetadata, finalMetadata] : publicMetadata
-    const responses = downloadPublic ? { ...tagResponses, [api + '/releases/' + path]: liveResponses } : tagResponses
+    const responses = {
+      ...tagResponses, [jobsURL]: liveJobs, [api + '/actions/artifacts/' + artifact.id]: liveArtifact,
+    }
+    if (downloadPublic) responses[api + '/releases/' + path] = liveResponses
     await writeFile(tagResponsesFile, JSON.stringify(responses))
     await writeFile(publicRequestsFile, '')
     const publicAssets = publicMetadata.body?.assets ?? []
@@ -250,6 +255,37 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   const checkPublished = (data) => checkRelease(data, { published: true })
   const validDraft = await checkDraft(draft)
   assert.equal(validDraft.status, 0, validDraft.stderr)
+  const liveFailure = await checkDraft(draft, { liveJobs: {
+    body: { total_count: jobs.length, jobs: [{ ...jobs[0], conclusion: 'failure' }, ...jobs.slice(1)] },
+  } })
+  assert.equal(liveFailure.status, 1, liveFailure.stdout)
+  assert.match(liveFailure.stderr, /Release job .* must have succeeded/)
+  const liveJob = (update) => ({ body: { total_count: jobs.length, jobs: [{ ...jobs[0], ...update }, ...jobs.slice(1)] } })
+  const changedSteps = [{ ...jobs[0].steps[0], number: jobs[0].steps[0].number + 1 }, ...jobs[0].steps.slice(1)]
+  const otherArtifactID = artifact.id + 1
+  for (const [overrides, error] of [
+    [{ liveJobs: { status: 404 } }, /Cannot read the current GitHub Actions jobs/],
+    [{ liveJobs: liveJob({ id: jobs[0].id + 100 }) }, /job IDs or release step numbers differ/],
+    [{ liveJobs: liveJob({ steps: changedSteps }) }, /job IDs or release step numbers differ/],
+    [{ liveArtifact: { status: 404 } }, /Cannot read the current GitHub Actions release artifact/],
+    ...[
+      { digest: 'sha256:' + 'f'.repeat(64) },
+      { size_in_bytes: artifact.size_in_bytes + 1 },
+      { id: otherArtifactID, url: api + '/actions/artifacts/' + otherArtifactID },
+    ].map((change) => [{ liveArtifact: { body: { ...artifact, ...change } } }, /release artifact differs from the saved evidence/]),
+    [{ liveArtifact: { body: { ...artifact, expired: true } } }, /artifact does not match/],
+    [{ liveArtifact: { body: { ...artifact, workflow_run: { id: Number(runID), head_sha: wrongSHA } } } }, /artifact does not match/],
+  ]) {
+    const changed = await checkDraft(draft, overrides)
+    assert.equal(changed.status, 1, changed.stdout)
+    assert.match(changed.stderr, error)
+    assert.doesNotMatch(changed.stdout, /GitHub Release draft 123 matches all/)
+  }
+  const reorderedJobs = await checkDraft(draft, { liveJobs: {
+    body: { total_count: jobs.length, jobs: jobs.toReversed().map((job) => ({ ...job, runner_name: 'updated field' })) },
+  } })
+  assert.equal(reorderedJobs.status, 0, reorderedJobs.stderr)
+  assert.match(reorderedJobs.stdout, /Live GitHub Actions artifact 321 matches the verified original ZIP/)
   const legacyChecksumsJobs = (jobIndex) => jobs.map((job, index) => index !== jobIndex ? job : {
     ...job, steps: job.steps.map((step) => step.name === 'generate SHA-256 from native verification'
       ? { ...step, name: 'generate SHA-256 checksums' } : step),
@@ -464,6 +500,11 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   assert.match(publicDownloads.stdout, /All 11 public downloads match the handoff/)
   assert.match(publicDownloads.stdout, /Public download SHA256SUMS.txt: SHA-256 OK/)
   for (const mode of [{ published: true }, { downloadPublic: true }]) {
+    const staleEvidence = await checkRelease(published, { ...mode, liveArtifact: { status: 404 } })
+    assert.equal(staleEvidence.status, 1, staleEvidence.stdout)
+    assert.match(staleEvidence.stderr, /Cannot read the current GitHub Actions release artifact/)
+    assert.deepEqual(staleEvidence.publicRequests, [])
+
     const missingGate = await checkRelease(published, { ...mode, releaseJobs: legacyChecksumsJobs(1) })
     assert.equal(missingGate.status, 1, missingGate.stdout)
     assert.match(missingGate.stderr, /Expected one release step named generate SHA-256 from native verification/)
@@ -558,6 +599,8 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   assert.deepEqual(onlineStable.stdout.split('\n').filter((line) =>
     /^(Fixture GitHub request |Public download )/.test(line)), [
     'Fixture GitHub request ' + stableRefURL,
+    'Fixture GitHub request ' + jobsURL,
+    'Fixture GitHub request ' + api + '/actions/artifacts/' + artifact.id,
     'Fixture GitHub request ' + api + '/releases/latest',
     ...liveStable.assets.map(({ name }) => 'Public download ' + name + ': SHA-256 OK'),
     'Fixture GitHub request ' + api + '/releases/latest',

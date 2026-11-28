@@ -205,8 +205,7 @@ function normalizedReleaseBody(body) {
   return body.replace(/\r\n/g, '\n').trimEnd()
 }
 
-async function verifyReleaseJobs(jobsFile, { repository, revision, run, attempt }) {
-  const response = JSON.parse(await readFile(jobsFile, 'utf8'))
+function verifyReleaseJobs(response, { repository, revision, run, attempt }) {
   if (!Array.isArray(response?.jobs) || response.total_count !== response.jobs.length) {
     throw new Error('Expected the complete GitHub Actions jobs response for the release attempt')
   }
@@ -244,7 +243,8 @@ async function verifyReleaseJobs(jobsFile, { repository, revision, run, attempt 
     ['verify-macos-intel', ['verify the downloaded Universal archive on Intel']],
     ['assemble-release', ['assemble and verify the release handoff']],
   ]
-  let verifiedSteps = 0
+  const verifiedJobs = []
+  const ids = new Set()
   for (const [name, steps] of required) {
     const matching = response.jobs.filter((job) => job?.name === name)
     if (matching.length !== 1) throw new Error(`Expected one release job named ${name}`)
@@ -254,7 +254,12 @@ async function verifyReleaseJobs(jobsFile, { repository, revision, run, attempt 
         job.status !== 'completed' || job.conclusion !== 'success') {
       throw new Error(`Release job ${name} must have succeeded for build ${run} attempt ${attempt} at ${revision}`)
     }
+    if (!Number.isSafeInteger(job.id) || job.id < 1 || ids.has(job.id)) {
+      throw new Error(`Unexpected GitHub Actions job ID for ${name}`)
+    }
+    ids.add(job.id)
     if (!Array.isArray(job.steps)) throw new Error(`Missing steps for release job ${name}`)
+    const stepNumbers = []
     let lastNumber = 0
     for (const stepName of steps) {
       const matchingSteps = job.steps.filter((step) => step?.name === stepName)
@@ -265,14 +270,14 @@ async function verifyReleaseJobs(jobsFile, { repository, revision, run, attempt 
         throw new Error(`Release job ${name} steps must have succeeded in order: ${stepName}`)
       }
       lastNumber = step.number
-      verifiedSteps++
+      stepNumbers.push(step.number)
     }
+    verifiedJobs.push({ id: job.id, stepNumbers })
   }
-  console.log(`GitHub Actions build ${run} attempt ${attempt} matches all ${required.length} successful release jobs and ${verifiedSteps} required steps`)
+  return verifiedJobs
 }
 
-async function verifyActionsArchive(name, archiveFile, artifactFile, { repository, revision, run }, files, fileLabel) {
-  const artifact = JSON.parse(await readFile(artifactFile, 'utf8'))
+function verifyActionsArtifactMetadata(artifact, name, { repository, revision, run }) {
   if (artifact?.name !== name || artifact.expired !== false ||
       !Number.isSafeInteger(artifact.id) || artifact.id < 1 ||
       !Number.isSafeInteger(artifact.size_in_bytes) || artifact.size_in_bytes < 1 ||
@@ -282,6 +287,10 @@ async function verifyActionsArchive(name, archiveFile, artifactFile, { repositor
       String(artifact.workflow_run?.id) !== run || artifact.workflow_run?.head_sha !== revision) {
     throw new Error(`GitHub Actions artifact does not match ${name} from build ${run} at ${revision}`)
   }
+}
+
+function verifyActionsArchive(name, archiveFile, artifact, handoff, files, fileLabel) {
+  verifyActionsArtifactMetadata(artifact, name, handoff)
   const expected = { size: artifact.size_in_bytes, digest: artifact.digest.slice(7), files }
   const helper = fileURLToPath(new URL('./verify-release-archive.py', import.meta.url))
   const python = process.platform === 'win32' ? 'python' : 'python3'
@@ -308,8 +317,9 @@ async function verifySmokeArchives(version, repository, revision, run, attempt, 
       const { size } = await stat(join(directory, name))
       files[name] = { size, digest }
     }
-    const id = await verifyActionsArchive(`package-${platform}-latest-attempt-${attempt}`, join(root, 'raw', platform + '-actions.zip'),
-      join(root, 'raw', platform + '-metadata.json'), { repository, revision, run }, files, platform + ' package files')
+    const artifact = JSON.parse(await readFile(join(root, 'raw', platform + '-metadata.json'), 'utf8'))
+    const id = verifyActionsArchive(`package-${platform}-latest-attempt-${attempt}`, join(root, 'raw', platform + '-actions.zip'),
+      artifact, { repository, revision, run }, files, platform + ' package files')
     if (artifactIDs.has(id)) throw new Error('Duplicate GitHub Actions artifact ID: ' + id)
     artifactIDs.add(id)
   }
@@ -472,18 +482,43 @@ async function verifyPublicReleaseDownloads(release, tag, directory, handoff) {
   console.log(`All ${files.size} public downloads match the handoff`)
 }
 
+async function verifyLiveActionsEvidence(handoff, savedJobs, artifactName, savedArtifact) {
+  const { repository, run, attempt } = handoff
+  const api = 'https://api.github.com/repos/' + repository + '/actions'
+  const signal = AbortSignal.timeout(20_000)
+  const [jobs, artifact] = await Promise.all([
+    readGitHubJSON(api + `/runs/${run}/attempts/${attempt}/jobs?per_page=100`, signal,
+      'Cannot read the current GitHub Actions jobs for the release attempt'),
+    readGitHubJSON(api + '/artifacts/' + savedArtifact.id, signal, 'Cannot read the current GitHub Actions release artifact'),
+  ])
+  const liveJobs = verifyReleaseJobs(jobs, handoff)
+  if (JSON.stringify(liveJobs) !== JSON.stringify(savedJobs)) {
+    throw new Error('GitHub Actions job IDs or release step numbers differ from the saved evidence')
+  }
+  verifyActionsArtifactMetadata(artifact, artifactName, handoff)
+  if (artifact.id !== savedArtifact.id || artifact.size_in_bytes !== savedArtifact.size_in_bytes ||
+      artifact.digest !== savedArtifact.digest) {
+    throw new Error('GitHub Actions release artifact differs from the saved evidence')
+  }
+  const steps = liveJobs.reduce((total, { stepNumbers }) => total + stepNumbers.length, 0)
+  console.log(`GitHub Actions build ${run} attempt ${attempt} matches all ${liveJobs.length} successful release jobs and ${steps} required steps`)
+  console.log(`Live GitHub Actions artifact ${artifact.id} matches the verified original ZIP`)
+}
+
 async function verifyGitHubRelease(draft, tag, directory, metadataFile, jobsFile, archiveFile, artifactFile, downloadPublic) {
   const handoff = await verifyReleaseTag(tag, directory)
   const { repository, revision } = handoff
   const release = JSON.parse(await readFile(metadataFile, 'utf8'))
   const files = await verifyReleaseMetadata(release, draft, tag, directory, handoff)
-  await verifyReleaseJobs(jobsFile, handoff)
-  await verifyActionsArchive(`release-handoff-${tag}-attempt-${handoff.attempt}`, archiveFile, artifactFile, handoff,
-    Object.fromEntries(files), 'handoff files')
+  const jobs = verifyReleaseJobs(JSON.parse(await readFile(jobsFile, 'utf8')), handoff)
+  const artifact = JSON.parse(await readFile(artifactFile, 'utf8'))
+  const artifactName = `release-handoff-${tag}-attempt-${handoff.attempt}`
+  verifyActionsArchive(artifactName, archiveFile, artifact, handoff, Object.fromEntries(files), 'handoff files')
   if (await remoteReleaseRevision(repository, tag) !== revision) {
     throw new Error('GitHub release tag does not match the handoff build commit')
   }
   console.log('GitHub release tag ' + tag + ' matches build commit ' + revision)
+  await verifyLiveActionsEvidence(handoff, jobs, artifactName, artifact)
   const releaseLabel = draft ? 'GitHub Release draft' : 'GitHub published release'
   if (downloadPublic) await verifyPublicReleaseDownloads(release, tag, directory, handoff)
   console.log(`${releaseLabel} ${release.id} matches all ${files.size} handoff files`)

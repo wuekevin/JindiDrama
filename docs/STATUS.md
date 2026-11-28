@@ -1426,3 +1426,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 正式工作流为原生摘要清单设置独立步骤。草稿及公开版复验从同轮任务记录检查 Windows、macOS 各自按顺序通过原生验证、正式清单生成和上传。普通 smoke 继续使用通用清单生成步骤。[GitHub 工作流任务 API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) · [BMad](../_bmad-output/plan-e13-verify-native-gate-evidence.md)
 - Node 22 和 Node 26 各通过 20 项发行测试，草稿夹具覆盖旧步骤名、缺失、失败、跳过、重复和反序。公开复验和公开下载也会拒绝旧清单步骤，且不请求附件。工作流静态检查通过，GitHub .67.2 的两份原始 smoke ZIP 及其中 13 项 SHA-256 再次匹配。正式签名包和当前批次远端原生验收仍待实际运行。
+
+## E13 复验 GitHub 当前任务与交付归档记录（2026-11-28）
+
+- 草稿、公开发行元数据和公开下载复验无凭据读取 GitHub 上的同轮任务及交付 Artifact。要求必要的任务 ID、步骤顺序和结果与保存记录一致，且实际 Artifact 的 ID、大小、SHA-256 和构建归属对应已验证的原始 ZIP。任务返回顺序和非必要字段可变化。现场证据不可读或不符时停止验收。离线 smoke 入口继续用已有记录复验。[GitHub 任务 API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) · [GitHub Artifact API](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact) · [BMad](../_bmad-output/plan-e13-verify-live-actions-evidence.md)
+- Node 22 和 Node 26 各通过 20 项发行测试。夹具覆盖现场任务失败、任务与步骤身份变化、Artifact 404、过期、大小、摘要、ID 或构建归属变化。公开模式在现场 Artifact 不可读时不发送附件请求。以 GitHub .67.2 验证公共 API 的实际字段和 macOS Artifact 身份，两平台原始 smoke ZIP 及内部 13 项再验通过。正式签名交付及本批托管验收仍待验证。
