@@ -693,12 +693,17 @@ async function primeDesktopStorage(a: GoApp): Promise<boolean> {
   }
   for (const [ls, key] of Object.entries(SETTING_KEY)) {
     try {
-      if (readPendingSetting(ls)) continue
+      const pending = readPendingSetting(ls)
       const current = localStorage.getItem(ls)
       const queued = settingWrites.get(key)
       const value = await a.GetSetting(key)
       if (value && settingWrites.get(key) === queued && localStorage.getItem(ls) === current) {
-        localStorage.setItem(ls, value)
+        const snapshot = settingSnapshot(value)
+        // Older versions could copy a database marker verbatim into the WebView.
+        const copiedDatabaseMarker = value === current && snapshot?.[PENDING_SETTING_FIELD] === true
+        if (pending !== undefined && !copiedDatabaseMarker) continue
+        const hasMarker = snapshot && Object.prototype.hasOwnProperty.call(snapshot, PENDING_SETTING_FIELD)
+        localStorage.setItem(ls, hasMarker ? serializeUnmarkedSetting(snapshot) : value)
       }
     } catch (e) {
       warn(e)
@@ -978,22 +983,21 @@ function settingSnapshot(raw: string): Record<string, unknown> | undefined {
   } catch { /* Ignore malformed settings. */ }
 }
 
-export function loadCachedSetting(ls: string): string | null {
-  const raw = localStorage.getItem(ls)
-  if (!raw) return raw
-  const value = settingSnapshot(raw)
-  if (value?.[PENDING_SETTING_FIELD] !== true) return raw
+function serializeUnmarkedSetting(value: Record<string, unknown>): string {
   delete value[PENDING_SETTING_FIELD]
   return JSON.stringify(value)
+}
+
+export function loadCachedSetting(ls: string): string | null {
+  const raw = localStorage.getItem(ls)
+  const value = raw ? settingSnapshot(raw) : undefined
+  return value?.[PENDING_SETTING_FIELD] === true ? serializeUnmarkedSetting(value) : raw
 }
 
 function readPendingSetting(ls: string): string | undefined {
   const raw = localStorage.getItem(ls)
   const value = raw ? settingSnapshot(raw) : undefined
-  if (value?.[PENDING_SETTING_FIELD] === true) {
-    delete value[PENDING_SETTING_FIELD]
-    return JSON.stringify(value)
-  }
+  if (value?.[PENDING_SETTING_FIELD] === true) return serializeUnmarkedSetting(value)
   if (ls === LS.player && localStorage.getItem(LEGACY_PLAYER_PENDING) === '1') {
     if (value && raw) return raw
     localStorage.removeItem(LEGACY_PLAYER_PENDING)

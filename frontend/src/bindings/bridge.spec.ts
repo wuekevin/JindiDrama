@@ -909,11 +909,50 @@ it('replays the latest cached player setting when the desktop write fails before
   }
 })
 
+it.each([
+  { marker: true, cachedOnUpgrade: false },
+  { marker: true, cachedOnUpgrade: true },
+  { marker: false, cachedOnUpgrade: false },
+  { marker: 'true', cachedOnUpgrade: false },
+])('cleans a SQLite retry field of $marker (cached on upgrade: $cachedOnUpgrade)', async ({ marker, cachedOnUpgrade }) => {
+  const preferences = { app: { theme: 'light' }, player: { volume: 37 }, auth_demo: { demo: 'false', name: '演示用户' } }
+  const incoming = {
+    app: JSON.stringify({ ...preferences.app, __jindiPendingSetting: marker }),
+    player: JSON.stringify({ ...preferences.player, __jindiPendingSetting: marker }),
+    auth_demo: JSON.stringify({ ...preferences.auth_demo, __jindiPendingSetting: marker }),
+  }
+  if (cachedOnUpgrade) {
+    localStorage.setItem(LS.app, incoming.app)
+    localStorage.setItem(LS.player, incoming.player)
+    localStorage.setItem(LS.auth, incoming.auth_demo)
+  }
+  const save = vi.fn(async () => {})
+  vi.stubGlobal('go', { app: { App: {
+    ...fake,
+    GetSetting: async (key: keyof typeof incoming) => incoming[key] ?? '',
+    SaveSetting: save,
+  } } })
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await prime()
+      await waitForWindowWrites()
+      expect(save).not.toHaveBeenCalled()
+      expect(localStorage.getItem(LS.app)).toBe(JSON.stringify(preferences.app))
+      expect(localStorage.getItem(LS.player)).toBe(JSON.stringify(preferences.player))
+      expect(localStorage.getItem(LS.auth)).toBe(JSON.stringify(preferences.auth_demo))
+    }
+  } finally {
+    await waitForWindowWrites()
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('recovers desktop preferences and demo logout independently while retaining the native close action', async () => {
   const latestApp = { theme: 'light', dpi: 150, closeAction: '隐藏到菜单栏' }
   const latestAuth = { demo: false, name: '' }
   const stored: Record<string, string> = {
-    app: '{"theme":"dark","dpi":100,"closeAction":"隐藏到菜单栏"}',
+    app: '{"theme":"dark","dpi":100,"closeAction":"隐藏到菜单栏","__jindiPendingSetting":true}',
     auth_demo: '{"demo":true,"name":"演示用户"}',
   }
   let blocked = true

@@ -1581,3 +1581,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Vitest 147 项通过，登录流程在 Chromium 和 WebKit 各 17 项通过。Apple Silicon 验收构建嵌入的 69 个前端文件均与本次构建一致。原生验收覆盖四种损坏记录的重新登录及旧版有效会话的恢复。原始 `.76` 的 13 条 SHA-256 校验均通过。
 - 修复已在本地验收，随下一批候选进入跨平台打包。证据见 `build/bin/qa-auth-corrupt-session/`，实现记录见 `_bmad-output/plan-e09-invalid-demo-session.md`。
 - 评审另发现桌面启动会把 SQLite 记录内误置的缓存待写标记当作本机重试，已登记独立修复。
+
+## 2026-11-29 E09 桌面设置待保存标记的来源校验
+
+- 在上一轮隔离原生应用复现：SQLite 演示会话含客户端待写字段时，仅启动并打开账号页就会改写会话值和更新时间。失败的 Vitest 回归同时复现应用、播放器和账号三类设置被误写。
+- 修复后，数据库读值进入 WebView 缓存时移除保留的待写字段。升级时，若缓存与带标记的数据库值逐字节一致，也清理这个缓存副本。与数据库值不同的真正待保存内容仍会重试。现有桥接测试确认客户端保存失败可重试，旧版播放器标记可恢复，关闭偏好仍以桌面设置为准，并发加载不会覆盖用户刚保存的状态。
+- Apple Silicon 隔离桌面连续两次启动均保留 SQLite 会话原始值及时间戳。第二次启动前在隔离 WebView 写入与 SQLite 完全一致的旧版缓存副本。用户主动登录成功后写入正常记录，重启可恢复。其他 SQLite 设置、收藏和历史不受影响。应用内嵌 69 个文件与生产前端构建完全匹配。
+- Vitest 151 项通过，Chromium 和 WebKit 的登录及设置流程各 64 项通过。`go test ./...`、`go vet ./...` 和原始 `.76` 的 13 条 SHA-256 校验通过。本次修复纳入下一批跨平台验收。证据见 `build/bin/qa-desktop-setting-provenance/`。[BMad](../_bmad-output/plan-e09-desktop-setting-provenance.md)
