@@ -2,12 +2,13 @@
 
 ## 当前发行候选
 
-截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.72`，打包源提交为 `926d3ce57383c21437d188cd47acf3c1dda952cb`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
+截至 2026-11-28，最新完成双平台打包的本地测试候选为 `v0.1.0-smoke.20261128.73`，打包源提交为 `ae88a7250fb77f025ff241c26a78405eaf129a22`。最新通过 GitHub 三架构冒烟与双平台 CI 的候选为 `v0.1.0-smoke.20261128.67.2`，源提交为 `05d723ba814e95d0aad784112a9e773dd8384f45`。已下载两平台归档并复验。下方记录按对应版本和提交保留验收证据。
 
 | 项目 | 当前状态 | 完成条件 |
 |---|---|---|
 | .67.2 GitHub 原生验收 | Windows 安装版、便携版、Apple Silicon 与 Intel Mac 通过实际启动和回滚，下载清单共 13 项通过 | [GitHub 打包](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · 证据保存在主工作区 `build/bin/qa-github-smoke-67/` |
 | .67.2 双平台 CI | 两平台分别通过 410 项 Playwright、128 项 Vitest、Go 测试与桌面构建 | [GitHub CI](https://github.com/wuekevin/JindiDrama/actions/runs/46096920225) |
+| .73 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、回滚、旧资料续看和片尾重播通过 | 主工作区 `build/bin/smoke-20261128.73/` |
 | .72 本地打包 | 两平台 SHA-256 共 13 项，Apple Silicon 原生启动、窗口、活动 WAL 回滚及旧资料续看通过 | 主工作区 `build/bin/smoke-20261128.72/` |
 | .67 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 原生启动、回滚及实际播放进度保存通过 | 主工作区 `build/bin/smoke-20261128.67/` |
 | .64 本地打包 | 两平台共 13 项 SHA-256，Apple Silicon 原生启动、回滚和 .63 设置读回复验通过 | 主工作区 `build/bin/smoke-20261128.64/` |
@@ -1348,3 +1349,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 从源码 `e57bd8f954140f36437a6e5cf3d241b528e9b4de` 的同一验证前端构建 Apple Silicon Wails 临时签名测试应用。两次运行分别用独立应用标识和资料目录，隔离 WebKit 偏好和 SQLite。观测探针加速到片尾并记录加载与截图来源。首次尝试使用系统保存面板默认路径，随后移入隔离目录并改用唯一测试文件名。第二次试跑复用了 WebKit 画质偏好，改成独立应用标识后重新通过。
 - 实际用鼠标选择「流畅」，播放器保留高清片尾及 100% 完成记录。通过真实截图按钮和系统保存面板分别验证 Canvas 路径和受控 Canvas 安全异常后的 AVFoundation 路径。两份实际 PNG 均为 360×640，截图桥接收到高清参数。
 - 两次运行都由实际重播按钮加载并从零播放 240×426 视频。再次自然播完后注入迟到错误，等待两次自动重试时间的总和，仍保留重播和 100% 且无后台重载。主动重播触发第三次加载，实际播放推进。应用正常退出，SQLite 完整性为 `ok`，续看记录更新为 2%。该记录对应受控原生测试应用，正式签名成品和 Windows、Intel Mac 仍待累计验收。[BMad](../_bmad-output/plan-e04-demo-ended-quality.md)
+
+## E13 .73 累计双平台本地测试候选（2026-11-28）
+
+- 从独立发行提交 `ae88a7250fb77f025ff241c26a78405eaf129a22` 构建 `v0.1.0-smoke.20261128.73`，纳入片尾迟到错误恢复、换画质保留重播及截图的修复。Windows x64 安装器 22.58 MiB，便携版 32.46 MiB，macOS Universal ZIP 40.97 MiB。NSIS 安装器通过解包，释放的卸载器通过归档完整性检查，安装主程序与便携版一致，WebView2 引导程序与锁定的 Wails 版本一致。Mac 两切片的最低系统均为 13.0。
+- Windows PE 和 macOS 两种 Mach-O 切片的 Go embed 文件表均精确匹配 69 个生产前端文件及 5 个目录。实测浏览器前端摘要与打包前后相同。Chromium 与 WebKit 各 433 项，Vitest 135 项，Go 全量与 vet，Node 发行工具 19 项、Python 19 项及发行源码夹具通过。Go 生产源码、三种成品二进制和 npm 完整依赖扫描未报告已知漏洞。
+- Apple Silicon 从实际 ZIP 启动、正常退出、回滚活动 WAL 并核对源库未改动。用 .67.2 资料副本从第 80 集 12 秒续看。用 .72 测试资料副本设置片尾前 22.2 秒书签，自然播完后换「流畅」仍保留 100% 和重播入口。系统保存面板输出 360×640 PNG，与隔离原生验收确认的高清末帧逐字节相同，点击重播从零推进，退出后 SQLite 完整性为 `ok`。验证前后的旧库与 ZIP 摘要一致。
+- 最终目录再次复算 Windows 7 项及 macOS 6 项 SHA-256。Windows 包为未正式签名的测试包，Mac 使用独立应用标识及临时签名。本机无法启动 Intel 可执行文件。当前源码的 Windows 和 Intel Mac 运行、GitHub 托管打包、正式签名公证、签名版在线升级及授权片源仍待验收。最新 GitHub 验收版本是 .67.2。[GitHub .67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · [BMad](../_bmad-output/plan-e13-local-candidate73-packages.md)
