@@ -1531,3 +1531,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 使用原始 .75 Universal ZIP 中字节匹配的应用，在两个隔离的资料目录实测。设置页只生成一份权限为 `0600` 的 SQLite 备份，没有遗留暂存文件。备份包含创建时仍只在活动 WAL 中的已提交收藏和第 2 集 7356 毫秒书签，源数据库主文件此时仍不包含这条书签。
 - 目标资料通过 macOS 系统文件选择器取消和选择损坏文件后均保持原数据。有效备份只补回 1 项收藏和 1 条历史，保留已存在的第 80 集 6500 毫秒断点，以及目标的主题、搜索、评论、弹幕和设置。重复导入新增 0 条。重启后界面显示 3 项收藏、两条历史和原浅色主题。SQLite 完整性、备份源文件和原始 ZIP 摘要均通过。
 - App 和 SQLite 备份恢复专项及 .75 双平台 13 项 SHA-256 复验通过。证据见 `build/bin/qa-release75-native-backup/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
+
+## E03/E04 .75 Apple Silicon 分享链接冷启动、暂停与唤回（2026-11-28）
+
+- 从原始 .75 Universal ZIP 核对主程序和 Info.plist，通过 macOS LaunchServices 定向打开该测试应用。两次使用独立临时资料目录。无链接对照按「上次观看」打开第 80 集，显示 12 秒；冷启动打开第 32 集链接时落在对应剧集并保持暂停。
+- 播放中再次打开同一链接会暂停，且保存正在观看的进度。超过已更新集数的链接和带未支持查询参数的链接均未改变当前剧集或播放时间。窗口最小化后打开另一部剧的详情链接，macOS 恢复原窗口，进程 PID 不变。
+- 两个会话正常退出，SQLite 完整性通过，原第 80 集书签和新增第 32 集进度同时保留。Go 分享协议竞态和 .75 双平台 13 项 SHA-256 复验通过。证据见 `build/bin/qa-release75-native-share-links/`。[BMad](../_bmad-output/plan-e13-local-candidate75-packages.md)
