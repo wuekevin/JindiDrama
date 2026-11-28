@@ -54,6 +54,8 @@ export const useAppSettings = defineStore('appSettings', () => {
   try { const r = loadCachedSetting(KEY); if (r) { const o = JSON.parse(r); init = { ...init, ...o, shortcuts: restoreShortcuts(o.shortcuts ?? {}) } } } catch { /* ignore */ }
   if (!['最小化到任务栏', '退出程序', CLOSE_TO_TRAY].includes(init.closeAction)) init.closeAction = '退出程序'
   if (!isPlaybackSpeed(init.defaultSpeed)) init.defaultSpeed = DEFAULTS.defaultSpeed
+  // Keep the legacy 220% range even though the current slider ends at 150%.
+  if (typeof init.dpi !== 'number' || !(init.dpi >= 80 && init.dpi <= 220)) init.dpi = DEFAULTS.dpi
   init.playMode = normalizePlayMode(init.playMode)
   init.defaultQuality = normalizeDemoQuality(init.defaultQuality)
   init.dlQuality = normalizeDemoQuality(init.dlQuality)

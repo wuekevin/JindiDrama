@@ -18,5 +18,17 @@ describe('app settings', () => {
     localStorage.setItem('jindi.settings.v1', JSON.stringify({ shortcuts: { screenshot: 'Ctrl + \u0013' } }))
     expect(useAppSettings().s.shortcuts.screenshot).toBe('Ctrl + S')
   })
+  it.each([0, 79, 221, 800, '120', null, true])('recovers invalid saved scale %s', dpi => {
+    const raw = JSON.stringify({ dpi, theme: 'light', fontSize: '大', startPage: '我的收藏' })
+    localStorage.setItem('jindi.settings.v1', raw)
+    expect(useAppSettings().s).toMatchObject({ dpi: 100, theme: 'light', fontSize: '大', startPage: '我的收藏' })
+    expect(document.documentElement.style.getPropertyValue('--user-zoom')).toBe('1')
+    expect(localStorage.getItem('jindi.settings.v1')).toBe(raw)
+  })
+  it.each([80, 150, 220])('keeps supported saved scale %s', dpi => {
+    localStorage.setItem('jindi.settings.v1', JSON.stringify({ dpi }))
+    expect(useAppSettings().s.dpi).toBe(dpi)
+    expect(document.documentElement.style.getPropertyValue('--user-zoom')).toBe(String(dpi / 100))
+  })
   it('reset restores defaults', () => { const a = useAppSettings(); a.s.theme = 'light'; a.reset(); expect(a.s.theme).toBe('dark') })
 })
