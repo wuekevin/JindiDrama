@@ -1588,3 +1588,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 修复后，数据库读值进入 WebView 缓存时移除保留的待写字段。升级时，若缓存与带标记的数据库值逐字节一致，也清理这个缓存副本。与数据库值不同的真正待保存内容仍会重试。现有桥接测试确认客户端保存失败可重试，旧版播放器标记可恢复，关闭偏好仍以桌面设置为准，并发加载不会覆盖用户刚保存的状态。
 - Apple Silicon 隔离桌面连续两次启动均保留 SQLite 会话原始值及时间戳。第二次启动前在隔离 WebView 写入与 SQLite 完全一致的旧版缓存副本。用户主动登录成功后写入正常记录，重启可恢复。其他 SQLite 设置、收藏和历史不受影响。应用内嵌 69 个文件与生产前端构建完全匹配。
 - Vitest 151 项通过，Chromium 和 WebKit 的登录及设置流程各 64 项通过。`go test ./...`、`go vet ./...` 和原始 `.76` 的 13 条 SHA-256 校验通过。本次修复纳入下一批跨平台验收。证据见 `build/bin/qa-desktop-setting-provenance/`。[BMad](../_bmad-output/plan-e09-desktop-setting-provenance.md)
+
+## E13 .77 累计双平台本地测试候选（2026-11-29）
+
+- 同一发行提交 `5b8434d14a09a057ab6d46b48f2f293196d17810` 生成 `v0.1.0-smoke.20261129.77`，纳入演示账号和桌面设置修复。Windows 安装器 22.59 MiB，x64 便携版 32.48 MiB，macOS Universal ZIP 40.98 MiB。NSIS Deflate 安装器内的主程序与便携版逐字节一致，卸载器可解析，WebView2 引导程序匹配 Wails 依赖。Mac 内含 arm64 和 x86_64，两个切片的最低系统均为 macOS 13.0。三个架构内嵌的 69 个前端文件均与生产构建逐字节一致。
+- Apple Silicon 从原始 ZIP 通过启动、正常退出和活动 WAL 回滚。在隔离 WebView 中预置旧版缓存副本，启动保留 SQLite 会话原值和时间戳，登录前直接读回确认 WebView 标记已移除。主动登录后正常写入并可重启恢复，历史格式的有效会话也从同一原始归档恢复。首次续看探针沿用了前一账号场景的测试缓存。隔离该缓存后，用同一归档和 .67.2 数据副本从第 80 集 12 秒续看，验证原数据库未变。通过实际 GitHub API 验证稳定和预发布频道均无下载项。
+- Chromium 和 WebKit 各 434 项，对照 17 份用例清单逐项通过。Vitest 151 项、Go 全量及 vet、Node 发行测试 25 项、Python 26 项、发行历史夹具通过。对 Go 生产源码、三个二进制和完整 npm 依赖的扫描未报告已知漏洞。两个工具各复核 Windows 7 项和 macOS 6 项 SHA-256，交付目录移入前后结果一致。
+- 本地文件位于 `build/bin/smoke-20261129.77/`，证据位于 `build/bin/qa-release-source-77/`。Windows 包无正式签名，macOS 使用独立测试标识和临时签名。本机无 Intel 运行环境，Windows 与 Intel Mac 原生及当前候选的 GitHub 打包仍待验收。最近 GitHub 成功批次仍为 .67.2，查询到签名环境、仓库级 Actions secrets 和 Release 均为 0。正式签名、公证、签名版在线升级及授权公网片源待验证。[GitHub .67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · [BMad](../_bmad-output/plan-e13-local-candidate77-packages.md)
