@@ -1356,3 +1356,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Windows PE 和 macOS 两种 Mach-O 切片的 Go embed 文件表均精确匹配 69 个生产前端文件及 5 个目录。实测浏览器前端摘要与打包前后相同。Chromium 与 WebKit 各 433 项，Vitest 135 项，Go 全量与 vet，Node 发行工具 19 项、Python 19 项及发行源码夹具通过。Go 生产源码、三种成品二进制和 npm 完整依赖扫描未报告已知漏洞。
 - Apple Silicon 从实际 ZIP 启动、正常退出、回滚活动 WAL 并核对源库未改动。用 .67.2 资料副本从第 80 集 12 秒续看。用 .72 测试资料副本设置片尾前 22.2 秒书签，自然播完后换「流畅」仍保留 100% 和重播入口。系统保存面板输出 360×640 PNG，与隔离原生验收确认的高清末帧逐字节相同，点击重播从零推进，退出后 SQLite 完整性为 `ok`。验证前后的旧库与 ZIP 摘要一致。
 - 最终目录再次复算 Windows 7 项及 macOS 6 项 SHA-256。Windows 包为未正式签名的测试包，Mac 使用独立应用标识及临时签名。本机无法启动 Intel 可执行文件。当前源码的 Windows 和 Intel Mac 运行、GitHub 托管打包、正式签名公证、签名版在线升级及授权片源仍待验收。最新 GitHub 验收版本是 .67.2。[GitHub .67.2](https://github.com/wuekevin/JindiDrama/actions/runs/46096921113) · [BMad](../_bmad-output/plan-e13-local-candidate73-packages.md)
+
+## E13 发布后在线频道复验（2026-11-28）
+
+- 基线复现已保存的稳定发布记录有效、GitHub 最新正式频道却仍为旧版时，公开下载验收仍会下载并通过 11 项。修复后，`--verify-release-public-downloads` 先校验本地交付和标签，再无凭据查询稳定 `/latest` 或预发布的准确标签。现场版本 ID、标签、正文和附件与交付包核对成功后，从现场 ID 发起下载。
+- 夹具验证旧版、404、发行 ID 不匹配或现场缺少附件时发出零次附件请求。匹配时即使保存记录含有旧附件 ID，也只请求 11 个现场 ID，并验证完整字节。草稿和元数据专用入口保留，继续核对 GitHub 当前 Git 标签。回退使用保存 ID 的对照代码正确失败。
+- Node 22 和 Node 26 各通过 19 项发行测试。真实公开 API 稳定端点返回 404，发布列表返回 200 且为空。重新核对 .67.2 的两份真实 GitHub ZIP 及 .73 本地清单。带签名的正式版公开下载和桌面实际升级仍待发布。[GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) · [BMad](../_bmad-output/plan-e13-verify-live-release-channel.md)

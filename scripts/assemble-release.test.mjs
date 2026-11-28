@@ -71,6 +71,13 @@ function git(cwd, ...args) {
   return result.stdout.trim()
 }
 
+async function uploadedAssets(directory) {
+  return Promise.all((await readdir(directory)).map(async (name, index) => {
+    const bytes = await readFile(join(directory, name))
+    return { id: index + 101, name, state: 'uploaded', size: bytes.length, digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex') }
+  }))
+}
+
 test('verifies the handoff against GitHub release jobs, tags, draft and published metadata, and uploaded assets', async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'jindi-release-tag-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
@@ -105,10 +112,7 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   assert.equal(annotated.status, 0, annotated.stderr)
   assert.match(annotated.stdout, new RegExp(sha))
 
-  const assets = await Promise.all((await readdir(output)).map(async (name, index) => {
-    const bytes = await readFile(join(output, name))
-    return { id: index + 101, name, state: 'uploaded', size: bytes.length, digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex') }
-  }))
+  const assets = await uploadedAssets(output)
   const remote = join(cwd, 'remote.git')
   git(cwd, 'init', '--bare', '--quiet', '--object-format=sha1', remote)
   const remoteURL = 'https://github.com/' + repository + '.git'
@@ -126,6 +130,7 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   const archiveFile = join(cwd, 'release-handoff.zip')
   const tagResponsesFile = join(cwd, 'github-tag-responses.json')
   const githubFetchFixture = join(cwd, 'github-fetch-fixture.mjs')
+  const publicRequestsFile = join(cwd, 'public-asset-requests.log')
   const api = 'https://api.github.com/repos/' + repository
   const ref = 'refs/tags/' + version
   const refURL = api + '/git/ref/tags/' + encodeURIComponent(version)
@@ -138,30 +143,33 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
     [refURL]: { body: annotatedReference },
     [annotationURL]: { body: { sha: annotationSHA, object: commitObject } },
   }
-  const assetPaths = Object.fromEntries(assets.map(({ id, name }) => [api + '/releases/assets/' + id, join(output, name)]))
   await writeFile(githubFetchFixture, `
-    import { readFile } from 'node:fs/promises'
-    const paths = ${JSON.stringify(assetPaths)}
+    import { appendFile, readFile } from 'node:fs/promises'
+    import { join } from 'node:path'
+    const names = JSON.parse(process.env.JINDI_PUBLIC_ASSETS)
     const tagResponses = JSON.parse(await readFile(${JSON.stringify(tagResponsesFile)}, 'utf8'))
-    globalThis.fetch = async (url, { headers, redirect, credentials }) => {
+    globalThis.fetch = async (url, { headers, redirect, credentials, cache }) => {
       const address = String(url)
-      const path = paths[address]
-      if (path && headers.Accept === 'application/octet-stream') {
-        const bytes = await readFile(path)
-        if (process.env.JINDI_CORRUPT_PUBLIC && path.endsWith('SHA256SUMS.txt')) bytes[0] ^= 1
+      if (headers.Accept === 'application/octet-stream') {
+        await appendFile(${JSON.stringify(publicRequestsFile)}, address + '\\n')
+        const name = names[address]
+        if (!name) throw new Error('unexpected public asset ID')
+        const bytes = await readFile(join(process.env.JINDI_ASSET_DIR, name))
+        if (process.env.JINDI_CORRUPT_PUBLIC && name === 'SHA256SUMS.txt') bytes[0] ^= 1
         return new Response(bytes, { headers: { 'Content-Length': bytes.length } })
       }
       if (!Object.hasOwn(tagResponses, address) || headers.Accept !== 'application/vnd.github+json' ||
-          redirect !== 'error' || credentials !== 'omit') throw new Error('unexpected GitHub request')
+          redirect !== 'error' || credentials !== 'omit' || cache !== 'no-store' ||
+          Object.keys(headers).some((name) => name.toLowerCase() === 'authorization')) throw new Error('unexpected GitHub request')
       const { body, status = 200 } = tagResponses[address]
       return new Response(body === undefined ? null : JSON.stringify(body), { status })
     }
   `)
   const python = process.platform === 'win32' ? 'python' : 'python3'
   const entries = await readdir(output)
-  async function createArchive(names = entries) {
+  async function createArchive(names = entries, directory = output) {
     const result = spawnSync(python, ['-I', '-m', 'zipfile', '-c', archiveFile, ...names], {
-      cwd: output, encoding: 'utf8',
+      cwd: directory, encoding: 'utf8',
     })
     assert.equal(result.status, 0, result.stderr || result.error?.message)
     return readFile(archiveFile)
@@ -214,16 +222,24 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
   async function checkRelease(data, {
     releaseJobs = jobs, total = releaseJobs.length, releaseArtifact = artifact, published = false,
     downloadPublic = false, corruptPublic = false, tagResponses = annotatedResponses,
+    candidate = version, directory = output, publicMetadata = { body: data },
   } = {}) {
     await writeFile(draftFile, JSON.stringify(data))
     await writeFile(jobsFile, JSON.stringify({ total_count: total, jobs: releaseJobs }))
     await writeFile(artifactFile, JSON.stringify(releaseArtifact))
-    await writeFile(tagResponsesFile, JSON.stringify(tagResponses))
+    const path = data.prerelease ? 'tags/' + encodeURIComponent(candidate) : 'latest'
+    const responses = downloadPublic ? { ...tagResponses, [api + '/releases/' + path]: publicMetadata } : tagResponses
+    await writeFile(tagResponsesFile, JSON.stringify(responses))
+    await writeFile(publicRequestsFile, '')
+    const publicAssets = publicMetadata.body?.assets ?? []
+    const names = Object.fromEntries(publicAssets.map(({ id, name }) => [api + '/releases/assets/' + id, name]))
     const option = downloadPublic ? '--verify-release-public-downloads' : published ? '--verify-release-published' : '--verify-release-draft'
     const requestEnv = { ...process.env, NODE_OPTIONS: '--import=' + pathToFileURL(githubFetchFixture).href,
-      JINDI_CORRUPT_PUBLIC: corruptPublic ? '1' : '' }
-    return run(checksums, [option, version, output, draftFile, jobsFile, archiveFile, artifactFile],
+      JINDI_CORRUPT_PUBLIC: corruptPublic ? '1' : '', JINDI_ASSET_DIR: directory, JINDI_PUBLIC_ASSETS: JSON.stringify(names) }
+    const result = run(checksums, [option, candidate, directory, draftFile, jobsFile, archiveFile, artifactFile],
       { cwd, env: requestEnv })
+    const publicRequests = (await readFile(publicRequestsFile, 'utf8')).split('\n').filter(Boolean)
+    return { ...result, publicRequests }
   }
   const checkDraft = checkRelease
   const checkPublished = (data) => checkRelease(data, { published: true })
@@ -457,6 +473,51 @@ test('verifies the handoff against GitHub release jobs, tags, draft and publishe
     /SHA-256 mismatch: JindiDrama-amd64-installer.exe/)
   assert.match((await checkPublished({ ...published, assets: published.assets.filter(({ name }) => name !== 'SHA256SUMS.txt') })).stderr,
     /Missing published release asset: SHA256SUMS.txt/)
+
+  const stableTag = 'v0.1.0'
+  const stableFixture = await fixture(t, releaseNotes.replaceAll(revision, sha).replaceAll(version, stableTag))
+  const stableAssembly = run(assemble, stableFixture.args, { env: { ...env, GITHUB_SHA: sha, PACKAGE_VERSION: stableTag } })
+  assert.equal(stableAssembly.status, 0, stableAssembly.stderr)
+  git(cwd, 'tag', stableTag, sha)
+  const stableArchive = await createArchive(entries, stableFixture.output)
+  const stable = {
+    ...published, tag_name: stableTag, prerelease: false, html_url: `${publicPage}/tag/${stableTag}`,
+    body: await readFile(join(stableFixture.output, 'RELEASE-NOTES.md'), 'utf8'),
+    assets: (await uploadedAssets(stableFixture.output)).map((asset) => ({
+      ...asset, url: `${api}/releases/assets/${asset.id}`,
+      browser_download_url: `${publicPage}/download/${stableTag}/${asset.name}`,
+    })),
+  }
+  const stableOptions = {
+    candidate: stableTag, directory: stableFixture.output,
+    releaseArtifact: { ...artifact, ...zipMetadata(stableArchive), name: `release-handoff-${stableTag}-attempt-${attempt}` },
+    tagResponses: { [api + '/git/ref/tags/' + stableTag]: { body: { ref: 'refs/tags/' + stableTag, object: commitObject } } },
+  }
+  for (const [publicMetadata, failure] of [
+    [{ body: { ...stable, tag_name: 'v0.0.9' } }, /does not match the expected public release/],
+    [{ status: 404 }, /Cannot read the public GitHub release channel/],
+    [{ body: { ...stable, id: stable.id + 1, url: `${api}/releases/${stable.id + 1}` } }, /does not match the expected public release/],
+    [{ body: { ...stable, assets: stable.assets.slice(1) } }, /Missing published release asset/],
+  ]) {
+    const mismatch = await checkRelease(stable, { ...stableOptions, downloadPublic: true, publicMetadata })
+    assert.equal(mismatch.status, 1, mismatch.stdout)
+    assert.match(mismatch.stderr, failure)
+    assert.doesNotMatch(mismatch.stdout, /Public download /)
+    assert.deepEqual(mismatch.publicRequests, [])
+  }
+  const liveStable = { ...stable, assets: stable.assets.map((asset) => {
+    const id = asset.id + 1000
+    return { ...asset, id, url: `${api}/releases/assets/${id}` }
+  }) }
+  const onlineStable = await checkRelease(stable, { ...stableOptions, downloadPublic: true, publicMetadata: { body: liveStable } })
+  assert.equal(onlineStable.status, 0, onlineStable.stderr)
+  assert.match(onlineStable.stdout, /All 11 public downloads match the handoff/)
+  assert.deepEqual(onlineStable.publicRequests, liveStable.assets.map((asset) => asset.url))
+  const metadataOnlyStable = await checkRelease(stable, { ...stableOptions, published: true })
+  assert.equal(metadataOnlyStable.status, 0, metadataOnlyStable.stderr)
+  assert.deepEqual(metadataOnlyStable.publicRequests, [])
+  await writeFile(archiveFile, archive)
+
   await writeFile(join(output, 'JindiDrama.exe'), 'changed')
   assert.match(check().stderr, /SHA-256 mismatch: JindiDrama.exe/)
 })

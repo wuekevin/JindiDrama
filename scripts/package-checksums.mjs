@@ -148,7 +148,7 @@ async function verifyReleaseTag(tag, directory) {
   return { checksums, manifestFile, repository, revision, notes, run, attempt }
 }
 
-async function readReleaseTagObject(url, tag, signal) {
+async function readGitHubJSON(url, signal, failure) {
   try {
     const response = await fetch(url, {
       redirect: 'error', credentials: 'omit', cache: 'no-store', signal,
@@ -159,14 +159,15 @@ async function readReleaseTagObject(url, tag, signal) {
   } catch {
     // Keep transport and response details out of release verification logs.
   }
-  throw new Error('Cannot resolve GitHub release tag ' + tag)
+  throw new Error(failure)
 }
 
 async function remoteReleaseRevision(repository, tag) {
   const api = 'https://api.github.com/repos/' + repository + '/git'
   const signal = AbortSignal.timeout(20_000)
+  const failure = 'Cannot resolve GitHub release tag ' + tag
   // Query GitHub directly because a local Git URL rewrite can select a mirror.
-  const reference = await readReleaseTagObject(api + '/ref/tags/' + encodeURIComponent(tag), tag, signal)
+  const reference = await readGitHubJSON(api + '/ref/tags/' + encodeURIComponent(tag), signal, failure)
   if (reference?.ref !== 'refs/tags/' + tag) throw new Error('Unexpected GitHub release tag reference: ' + tag)
   const visited = new Set()
   let object = reference.object
@@ -174,7 +175,7 @@ async function remoteReleaseRevision(repository, tag) {
     if (object.type === 'commit') return object.sha
     if (object.type !== 'tag' || visited.has(object.sha)) break
     visited.add(object.sha)
-    const annotation = await readReleaseTagObject(api + '/tags/' + object.sha, tag, signal)
+    const annotation = await readGitHubJSON(api + '/tags/' + object.sha, signal, failure)
     if (annotation?.sha !== object.sha) break
     object = annotation.object
   }
@@ -370,13 +371,12 @@ export async function verifyPublicReleaseAsset(url, { name, size, digest }, requ
   if (hash.digest('hex') !== digest) throw new Error('Public asset SHA-256 mismatch: ' + name)
 }
 
-async function verifyGitHubRelease(draft, tag, directory, metadataFile, jobsFile, archiveFile, artifactFile, downloadPublic) {
+async function verifyReleaseMetadata(release, draft, tag, directory, handoff) {
   const label = draft ? 'draft' : 'published release'
   const releaseLabel = draft ? 'GitHub Release draft' : 'GitHub published release'
   const assetLabel = draft ? 'Draft' : 'Published release'
-  const handoff = await verifyReleaseTag(tag, directory)
-  const { checksums, manifestFile, repository, revision, notes } = handoff
-  const release = JSON.parse(await readFile(metadataFile, 'utf8'))
+  const { manifestFile, repository, notes } = handoff
+  const checksums = new Map(handoff.checksums)
   const prerelease = tag.split('+', 1)[0].includes('-')
   const api = `https://api.github.com/repos/${repository}`.toLowerCase()
   if (release?.draft !== draft || release.tag_name !== tag || release.prerelease !== prerelease ||
@@ -416,6 +416,14 @@ async function verifyGitHubRelease(draft, tag, directory, metadataFile, jobsFile
   for (const name of checksums.keys()) {
     if (!files.has(name)) throw new Error(`Missing ${label} asset: ${name}`)
   }
+  return files
+}
+
+async function verifyGitHubRelease(draft, tag, directory, metadataFile, jobsFile, archiveFile, artifactFile, downloadPublic) {
+  const handoff = await verifyReleaseTag(tag, directory)
+  const { repository, revision } = handoff
+  const release = JSON.parse(await readFile(metadataFile, 'utf8'))
+  const files = await verifyReleaseMetadata(release, draft, tag, directory, handoff)
   await verifyReleaseJobs(jobsFile, handoff)
   await verifyActionsArchive(`release-handoff-${tag}-attempt-${handoff.attempt}`, archiveFile, artifactFile, handoff,
     Object.fromEntries(files), 'handoff files')
@@ -423,14 +431,23 @@ async function verifyGitHubRelease(draft, tag, directory, metadataFile, jobsFile
     throw new Error('GitHub release tag does not match the handoff build commit')
   }
   console.log('GitHub release tag ' + tag + ' matches build commit ' + revision)
-  console.log(`${releaseLabel} ${release.id} matches all ${files.size} handoff files`)
+  const releaseLabel = draft ? 'GitHub Release draft' : 'GitHub published release'
   if (downloadPublic) {
-    for (const { name, id } of release.assets) {
-      await verifyPublicReleaseAsset(`https://api.github.com/repos/${repository}/releases/assets/${id}`, { name, ...files.get(name) })
+    const endpoint = release.prerelease ? 'tags/' + encodeURIComponent(tag) : 'latest'
+    const base = 'https://api.github.com/repos/' + repository + '/releases/'
+    const live = await readGitHubJSON(base + endpoint, AbortSignal.timeout(20_000), 'Cannot read the public GitHub release channel')
+    if (live?.id !== release.id || live.tag_name !== tag) {
+      throw new Error('GitHub release channel does not match the expected public release: ' + tag)
+    }
+    const liveFiles = await verifyReleaseMetadata(live, false, tag, directory, handoff)
+    console.log(`Public GitHub releases/${endpoint} matches release ${release.id} and all ${files.size} handoff files`)
+    for (const { name, id } of live.assets) {
+      await verifyPublicReleaseAsset(base + 'assets/' + id, { name, ...liveFiles.get(name) })
       console.log(`Public download ${name}: SHA-256 OK`)
     }
     console.log(`All ${files.size} public downloads match the handoff`)
   }
+  console.log(`${releaseLabel} ${release.id} matches all ${files.size} handoff files`)
 }
 
 function isMainModule(entry) {
