@@ -9,9 +9,11 @@ import os
 import pathlib
 import plistlib
 import re
+import stat
 import subprocess
 import tempfile
 import time
+import unicodedata
 import zipfile
 
 
@@ -46,15 +48,44 @@ default:
 
 
 def validate_archive(path):
+    tree = {}
     with zipfile.ZipFile(path) as archive:
         for member in archive.infolist():
-            name = pathlib.PurePosixPath(member.filename)
-            if name.is_absolute() or ".." in name.parts or not name.parts:
-                raise ValueError(f"Invalid archive path: {member.filename}")
-            if name.parts[0] not in ("JindiDrama.app", "__MACOSX"):
-                raise ValueError(f"Unexpected archive entry: {member.filename}")
-            if member.external_attr >> 28 == 0o12:
-                raise ValueError(f"Unexpected symbolic link in app archive: {member.filename}")
+            name = member.orig_filename
+            is_directory = member.is_dir()
+            parts = (name[:-1] if is_directory else name).split("/")
+            if name != member.filename or "\\" in name or any(
+                part in ("", ".", "..") or len(part.encode("utf-16-le")) // 2 > 255 for part in parts
+            ):
+                raise ValueError(f"Invalid archive path: {name!r}")
+            if parts[0] not in ("JindiDrama.app", "__MACOSX") or (len(parts) == 1 and not is_directory):
+                raise ValueError(f"Unexpected archive entry: {name!r}")
+            expected_type = stat.S_IFDIR if is_directory else stat.S_IFREG
+            if (not is_directory and member.external_attr & 0x10) or (
+                stat.S_IFMT(member.external_attr >> 16) not in (0, expected_type)
+            ):
+                raise ValueError(f"Conflicting archive entry type: {name!r}")
+
+            # Opening without reading checks that the local header matches the directory.
+            with archive.open(member):
+                pass
+
+            children = tree
+            for index, part in enumerate(parts):
+                # The default macOS volume ignores case and Unicode normalization.
+                normalized = unicodedata.normalize("NFD", part)
+                key = unicodedata.normalize("NFD", normalized.casefold())
+                explicit = index == len(parts) - 1
+                directory = is_directory or not explicit
+                if key in children:
+                    spelling, prior_explicit, descendants = children[key]
+                    if part != spelling or directory != (descendants is not None) or (explicit and prior_explicit):
+                        raise ValueError(f"Conflicting archive entry: {name!r}")
+                else:
+                    descendants = {} if directory else None
+                    prior_explicit = False
+                children[key] = (part, explicit or prior_explicit, descendants)
+                children = descendants
 
 
 def verify_webview_profile(bundle_id):

@@ -1411,3 +1411,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 
 - 正式模式用系统 `codesign` 验证解包后的 Developer ID Application 签名。分别读取 arm64 和 x86_64 的签名描述，核对加固运行时及安全时间戳。系统本地签名时间不能代替安全时间戳。每个架构的通过记录单独保留在工作流日志中。验签通过后继续检查公证票据和系统分发策略。[Apple 签名证书与时间戳](https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates) · [BMad](../_bmad-output/plan-e13-macos-archive-release-signatures.md)
 - Python 签名和桌面冒烟 20 项、Node 发行工具 19 项通过。夹具覆盖缺少加固运行时或仅有本地签名时间的 Intel 切片，以及公证票据和系统策略失败。用 Apple Silicon 实际解包 .74 原始 Universal ZIP，普通验签通过，正式模式在 Developer ID 证书检查拒绝了临时签名。双架构本机签名夹具也确认系统输出中的加固运行时可识别，缺少安全时间戳时会被拒绝。实际 Developer ID 签名和 Apple 公证仍待验收。
+
+## E13 macOS 归档条目唯一性校验（2026-11-28）
+
+- 在系统解包前核对 ZIP 本地文件头与中央目录中的名称，并校验类型和目录层级。重复条目、大小写或 Unicode 表示冲突、文件与目录冲突及不合法条目均退出。普通和正式模式使用同一预检。正常归档可同时包含隐式父目录、稍后出现的显式目录条目及 macOS 元数据。[Apple 文件系统名称规则](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/APFS_Guide/FAQ/FAQ.html) · [BMad](../_bmad-output/plan-e13-macos-zip-entry-identity.md)
+- Python 签名和桌面验收共 25 项通过。使用 Apple Silicon 实际验证 .72、.73、.74 与 GitHub .67.2 的四份原始 macOS ZIP，均通过预检、系统解包及普通验签。GitHub .67.2 Windows 和 macOS 原始 Actions ZIP 及其共 13 项文件 SHA-256 再次通过。当前批次托管原生验收及实际 Developer ID、公证仍待验证。

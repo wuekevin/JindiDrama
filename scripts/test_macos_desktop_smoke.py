@@ -2,14 +2,90 @@ import json
 import os
 from pathlib import Path
 import runpy
+import stat
 import subprocess
 import tempfile
 import unittest
+import warnings
+import zipfile
 from unittest.mock import call, patch
 
 
 smoke = runpy.run_path(str(Path(__file__).with_name("smoke-macos-desktop.py")))
 ready = smoke["ready"]
+
+
+class ArchiveLayoutTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.archive = Path(directory.name) / "macos.zip"
+
+    def write_entries(self, names):
+        with zipfile.ZipFile(self.archive, "w") as archive, warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Duplicate name: .*", category=UserWarning)
+            for name in names:
+                archive.writestr(name, "")
+
+    def test_accepts_implicit_and_explicit_directories_in_any_order(self):
+        names = [
+            "JindiDrama.app/Contents/Info.plist",
+            "JindiDrama.app/Contents/",
+            "JindiDrama.app/",
+            "__MACOSX/._JindiDrama.app",
+            "JindiDrama.app/Contents/" + "汉" * 255,
+        ]
+        for order in (names, list(reversed(names))):
+            with self.subTest(order=order):
+                self.write_entries(order)
+                smoke["validate_archive"](self.archive)
+
+    def test_rejects_ambiguous_entries(self):
+        for names in (
+            ["Contents/Note.txt", "Contents/Note.txt"],
+            ["Contents/Note.txt", "Contents/note.txt"],
+            ["Contents/Note.txt", "contents/Other.txt"],
+            ["Contents/café.txt", "Contents/cafe\u0301.txt"],
+            ["Contents/α\u0345\u0313.txt", "Contents/α\u0313\u0345.txt"],
+            ["Contents/Note.txt", "Contents/Note.txt/"],
+            ["Contents/Note.txt", "Contents/Note.txt/Nested.txt"],
+        ):
+            for order in (names, list(reversed(names))):
+                with self.subTest(order=order):
+                    self.write_entries(f"JindiDrama.app/{name}" for name in order)
+                    with self.assertRaisesRegex(ValueError, "Conflicting archive entry"):
+                        smoke["validate_archive"](self.archive)
+
+    def test_rejects_invalid_names_or_types(self):
+        for name in ("Contents//Note.txt", "Contents/./Note.txt", "Contents\\Note.txt", "x" * 256, "😀" * 128):
+            with self.subTest(name=name):
+                self.write_entries([f"JindiDrama.app/{name}"])
+                with self.assertRaisesRegex(ValueError, "Invalid archive path"):
+                    smoke["validate_archive"](self.archive)
+        for kind in (stat.S_IFLNK, stat.S_IFIFO, stat.S_IFDIR):
+            with self.subTest(kind=kind), zipfile.ZipFile(self.archive, "w") as archive:
+                entry = zipfile.ZipInfo("JindiDrama.app/Contents/Note.txt")
+                entry.create_system = 3
+                entry.external_attr = (kind | 0o644) << 16
+                archive.writestr(entry, "")
+            with self.assertRaisesRegex(ValueError, "Conflicting archive entry type"):
+                smoke["validate_archive"](self.archive)
+
+    def test_rejects_conflicting_dos_directory_attribute(self):
+        with zipfile.ZipFile(self.archive, "w") as archive:
+            entry = zipfile.ZipInfo("JindiDrama.app/Note.txt")
+            entry.create_system = 0
+            entry.external_attr = 0x10
+            archive.writestr(entry, "")
+        with self.assertRaisesRegex(ValueError, "Conflicting archive entry type"):
+            smoke["validate_archive"](self.archive)
+
+    def test_checks_local_header_name(self):
+        self.write_entries(["JindiDrama.app/Note.txt"])
+        data = self.archive.read_bytes()
+        self.archive.write_bytes(data.replace(b"Note.txt", b"Test.txt", 1))
+        with self.assertRaises(zipfile.BadZipFile):
+            smoke["validate_archive"](self.archive)
 
 
 class DistributionPolicyTests(unittest.TestCase):
