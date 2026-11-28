@@ -1815,3 +1815,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 对成功路径，使用 .82 发行提交 `19ad5aad6a7779f82d412396822997619f8fa24b` 重建隔离 Apple Silicon Wails 测试应用。通过 Go overlay 将指定夹具域名的目录请求送到本机 HTTPS。与原包 arm64 切片逐路径比对 69 个内嵌前端文件，内容一致。原生窗口与 Go Provider 实测关键词、年份和完结状态组合，拒绝年份不匹配的页面，清除年份保留其他筛选。用方向键选中联想后提交剧名，联想和提交请求均带相同年份和完结条件。详情读取剧集 ID，年份入口请求对应年份的第一页。三次独立资料库完整性均为 `ok`。
 - 成品的原生测试覆盖片源不可用与重试。成功路径的原生测试使用本机夹具。授权公网片源、正式签名成品及 Windows 和 Intel Mac 的当前批次验收仍待完成。
 - 主工作区 `build/bin/qa-archive82-cms/` 保存成品错误和重试、归档 SHA-256、内嵌文件对照及三组 HTTPS 请求。[BMad 记录](../_bmad-output/plan-e13-archive82-cms-native.md)
+
+## E12 苹果 CMS 固定筛选冲突（2026-11-29）
+
+- 运营方固定单个四位年份或单个 0/1 完结状态时，与用户选择互斥的查询立即返回当前页空结果。不会向片源发请求，也不会显示加载失败或重试。相容条件沿用原地址参数，清除筛选可恢复结果。范围、重复、PHP 同名数组以及其他不明确的固定值维持既有行为，仍校验上游响应中的实际年份和状态。[苹果 CMS V10 参数处理](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L55-L90)
+- Go 回归用例复现此前的误请求和错误提示，修复后覆盖年份、两种完结状态、组合条件、页码与空数组。相容参数、范围、重复键和 PHP 同名参数仍按原值发送。上游真实返回不匹配时依旧进入错误分支。Go 全量、vet、App 与 Provider 竞态、Windows x64 交叉编译通过。
+- Apple Silicon Wails 使用隔离 HTTPS 夹具，验证互斥年份和连载状态均显示 0 条且没有请求。重选冲突条件仍显示空态。清除冲突或切换到相容条件后恢复结果，固定参数逐项一致。69 个内嵌前端文件与 .82 原包逐项一致，SQLite 完整性为 `ok`。本修复晚于 .82 打包，当前批次的跨平台成品和授权公网片源待验收。
+- 主工作区 `build/bin/qa-cms-fixed-filters/` 保存复现、回归、原生空态和 HTTPS 请求。[BMad 记录](../_bmad-output/plan-e12-cms-fixed-filters.md)

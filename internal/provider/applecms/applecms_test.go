@@ -172,7 +172,10 @@ func TestCatalogCompletionPageUsesAndChecksTheUpstreamFilter(t *testing.T) {
 		{"wrong state", "finished", "", "1", `"vod_isend":0`, errCompletionMismatch},
 		{"unknown state", "ongoing", "", "0", `"vod_isend":null`, errCompletionMismatch},
 		{"missing state", "finished", "", "1", `"vod_total":2`, errCompletionMismatch},
-		{"configured state", "ongoing", "&isend=1", "1", `"vod_isend":1`, errCompletionMismatch},
+		{"matching configured state", "finished", "&isend=1", "1", `"vod_isend":1`, nil},
+		{"repeated state is preserved", "ongoing", "&isend=1&isend=0", "1", `"vod_isend":1`, errCompletionMismatch},
+		{"PHP array state is preserved", "ongoing", "&isend=1&isend%5B%5D=0", "1", `"vod_isend":"0"`, nil},
+		{"leading space PHP key is preserved", "ongoing", "&isend=1&%20isend%5Bx%5D=0", "1", `"vod_isend":1`, errCompletionMismatch},
 		{"invalid filter", "0", "", "", "", errInvalidCompletion},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -180,6 +183,15 @@ func TestCatalogCompletionPageUsesAndChecksTheUpstreamFilter(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				q := r.URL.Query()
+				preset, err := url.ParseQuery(strings.TrimPrefix(test.preset, "&"))
+				if err != nil {
+					t.Errorf("invalid test preset: %v", err)
+				}
+				for key, values := range preset {
+					if !slices.Equal(q[key], values) {
+						t.Errorf("fixed %s changed: got %v, want %v", key, q[key], values)
+					}
+				}
 				if q.Get("wd") != "海岛" || q.Get("pg") != "2" || q.Get("isend") != test.flag ||
 					q.Get("ac") != "detail" || q.Get("token") != "fixture" {
 					t.Errorf("unexpected query: %v", q)
@@ -216,7 +228,11 @@ func TestCatalogYearPageUsesAndChecksCombinedFilters(t *testing.T) {
 		{"ongoing year", "", "ongoing", "2024", "0", `{"vod_id":42,"vod_name":"海岛","vod_year":"2024","vod_isend":"0"}`, 2024, nil},
 		{"year mismatch", "", "", "2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
 		{"missing year", "", "", "2024", "", `{"vod_id":42,"vod_name":"海岛"}`, 2024, errYearMismatch},
-		{"fixed year preserved", "&year=2023", "", "2023", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
+		{"fixed year preserved", "&year=2024", "", "2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2024}`, 2024, nil},
+		{"range preserved and checked", "&year=2020-2024", "", "2020-2024", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
+		{"repeated year preserved and checked", "&year=2023&year=2024", "", "2023", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
+		{"PHP array year response is checked", "&year=2023&year%5B%5D=2024", "", "2023", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2023}`, 2024, errYearMismatch},
+		{"NUL PHP key is preserved", "&year=2023&year%00extra=2024", "", "2023", "", `{"vod_id":42,"vod_name":"海岛","vod_year":2024}`, 2024, nil},
 		{"completion mismatch", "", "finished", "2024", "1", `{"vod_id":42,"vod_name":"海岛","vod_year":2024,"vod_isend":0}`, 2024, errCompletionMismatch},
 		{"invalid year", "", "", "", "", "", 24, errInvalidYear},
 		{"invalid completion", "", "0", "", "", "", 2024, errInvalidCompletion},
@@ -226,6 +242,15 @@ func TestCatalogYearPageUsesAndChecksCombinedFilters(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				q := r.URL.Query()
+				preset, err := url.ParseQuery(strings.TrimPrefix(test.preset, "&"))
+				if err != nil {
+					t.Errorf("invalid test preset: %v", err)
+				}
+				for key, values := range preset {
+					if !slices.Equal(q[key], values) {
+						t.Errorf("fixed %s changed: got %v, want %v", key, q[key], values)
+					}
+				}
 				if q.Get("ac") != "detail" || q.Get("year") != test.requestYear || q.Get("wd") != "海岛" ||
 					q.Get("pg") != "2" || q.Get("isend") != test.requestCompletion || q.Get("token") != "fixture" {
 					t.Errorf("unexpected query: %v", q)
@@ -250,6 +275,41 @@ func TestCatalogYearPageUsesAndChecksCombinedFilters(t *testing.T) {
 			}
 			if err != nil && len(page.Entries) != 0 {
 				t.Fatalf("partial page after error: %+v", page)
+			}
+		})
+	}
+}
+
+func TestConflictingFixedCatalogFiltersReturnEmptyWithoutRequest(t *testing.T) {
+	for _, tt := range []struct {
+		name, preset, completion string
+		year                     int
+	}{
+		{"fixed year", "year=2023", "", 2024},
+		{"fixed completed", "isend=1", "ongoing", 0},
+		{"fixed ongoing", "isend=0", "finished", 0},
+		{"conflicting completion with matching year", "year=2024&isend=1", "ongoing", 2024},
+		{"conflicting year with matching completion", "year=2023&isend=1", "finished", 2024},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				query := r.URL.Query()
+				_, _ = fmt.Fprintf(w, `{"code":1,"page":2,"pagecount":7,"list":[{"vod_id":42,"vod_name":"海岛","vod_year":%q,"vod_isend":%q}]}`,
+					query.Get("year"), query.Get("isend"))
+			}))
+			t.Cleanup(server.Close)
+			p := fixtureProvider(t, server.URL+"?"+tt.preset, server.Client())
+			var page CatalogPage
+			var err error
+			if tt.year != 0 {
+				page, err = p.CatalogYearPage(t.Context(), "海岛", 2, tt.year, tt.completion)
+			} else {
+				page, err = p.CatalogCompletionPage(t.Context(), "海岛", 2, tt.completion)
+			}
+			if calls.Load() != 0 || err != nil || page.Page != 2 || page.HasMore || page.Entries == nil || len(page.Entries) != 0 {
+				t.Fatalf("expected empty second page without a request, got page %+v, %d requests, error %v", page, calls.Load(), err)
 			}
 		})
 	}

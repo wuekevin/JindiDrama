@@ -330,6 +330,9 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion s
 		query.Set("wd", keyword)
 	}
 	configured := p.endpoint.Query()
+	if fixedCatalogFiltersConflict(configured, completion, year) {
+		return CatalogPage{Entries: []provider.Drama{}, Page: page}, nil
+	}
 	if completion != "" && !configured.Has("isend") {
 		query.Set("isend", completion)
 	}
@@ -399,6 +402,42 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion s
 		Page:    page,
 		HasMore: echoedPage && (len(results) > 0 || skippedUnpublished) && page < maxPage && ok && uint64(page) < pageCount,
 	}, nil
+}
+
+func fixedCatalogFiltersConflict(configured url.Values, completion string, year int) bool {
+	if completion != "" {
+		fixed := singleFixedCatalogValue(configured, "isend")
+		if (fixed == "0" || fixed == "1") && fixed != completion {
+			return true
+		}
+	}
+	if year != 0 {
+		fixed := parseCatalogYear(singleFixedCatalogValue(configured, "year"))
+		return fixed != 0 && fixed != year
+	}
+	return false
+}
+
+func singleFixedCatalogValue(configured url.Values, key string) string {
+	values := configured[key]
+	if len(values) != 1 {
+		return ""
+	}
+	for name := range configured {
+		if name == key {
+			continue
+		}
+		// PHP ignores leading spaces and can register a bracket-form or
+		// NUL-terminated key under the same variable name.
+		name = strings.TrimLeft(name, " ")
+		if boundary := strings.IndexAny(name, "[\x00"); boundary >= 0 {
+			name = name[:boundary]
+		}
+		if name == key {
+			return ""
+		}
+	}
+	return values[0]
 }
 
 func (p *Provider) Drama(ctx context.Context, id string) (provider.Drama, error) {
@@ -519,7 +558,10 @@ func validCatalogYear(year int) bool {
 }
 
 func recordYear(raw json.RawMessage) int {
-	value := strings.TrimSpace(scalar(raw).text())
+	return parseCatalogYear(strings.TrimSpace(scalar(raw).text()))
+}
+
+func parseCatalogYear(value string) int {
 	if len(value) != 4 || !decimalDigits(value, 4) {
 		return 0
 	}
