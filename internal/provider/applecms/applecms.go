@@ -81,6 +81,7 @@ type CatalogDetail struct {
 	Cast       []string           `json:"cast,omitempty"`
 	Directors  []string           `json:"directors,omitempty"`
 	Completion string             `json:"completion,omitempty"`
+	Year       int                `json:"year,omitempty"`
 }
 
 type CatalogGenre struct {
@@ -163,7 +164,7 @@ func (p *Provider) CatalogCompletionPage(ctx context.Context, query string, page
 }
 
 func (p *Provider) CatalogYearPage(ctx context.Context, query string, page, year int, completion string) (CatalogPage, error) {
-	if year < 1000 || year > 9999 {
+	if !validCatalogYear(year) {
 		return CatalogPage{}, errInvalidYear
 	}
 	flag := completionFlag(completion)
@@ -332,12 +333,8 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion s
 	if completion != "" && !configured.Has("isend") {
 		query.Set("isend", completion)
 	}
-	var requestedYear string
-	if year != 0 {
-		requestedYear = strconv.Itoa(year)
-		if !configured.Has("year") {
-			query.Set("year", requestedYear)
-		}
+	if year != 0 && !configured.Has("year") {
+		query.Set("year", strconv.Itoa(year))
 	}
 	if genre != "" {
 		if err := p.requireCatalogGenre(ctx, genre); err != nil {
@@ -383,7 +380,7 @@ func (p *Provider) catalogPage(ctx context.Context, keyword, genre, completion s
 		if completion != "" && strings.TrimSpace(scalar(item.IsEnd).text()) != completion {
 			return CatalogPage{}, errCompletionMismatch
 		}
-		if requestedYear != "" && strings.TrimSpace(scalar(item.Year).text()) != requestedYear {
+		if year != 0 && recordYear(item.Year) != year {
 			return CatalogPage{}, errYearMismatch
 		}
 		if seen[id] {
@@ -436,6 +433,7 @@ func (p *Provider) CatalogDetail(ctx context.Context, id string) (CatalogDetail,
 	return CatalogDetail{
 		Drama: drama, Episodes: episodes, GenreID: genreID(scalar(raw.TypeID).text()),
 		Cast: creditNames(raw.Actor), Directors: creditNames(raw.Director), Completion: completion,
+		Year: recordYear(raw.Year),
 	}, nil
 }
 
@@ -514,6 +512,22 @@ func (s scalar) text() string {
 	var value string
 	_ = json.Unmarshal(s, &value)
 	return value
+}
+
+func validCatalogYear(year int) bool {
+	return year >= 1000 && year <= 9999
+}
+
+func recordYear(raw json.RawMessage) int {
+	value := strings.TrimSpace(scalar(raw).text())
+	if len(value) != 4 || !decimalDigits(value, 4) {
+		return 0
+	}
+	year, err := strconv.Atoi(value)
+	if err != nil || !validCatalogYear(year) {
+		return 0
+	}
+	return year
 }
 
 func (s scalar) decimal(limit int) string {

@@ -1787,3 +1787,11 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 旧前端复现两项失败，包含混入其他年份和无法按年份发出联想请求。修复后 Chromium、WebKit 各通过 52 项搜索与目录回归，166 项 Vitest 和生产构建通过。对照 02 搜索设计稿的顶部对齐关系，在 1448×1086 和 1180×720、220% 缩放下核对联想并点击提交。
 - Apple Silicon 独立 Wails 构建通过本机 HTTPS 夹具验证联想和提交发出相同组合参数，SQLite 完整性为 `ok`。Go 传输测试 overlay 仅把夹具域名指向本机，嵌入的 69 项前端文件与生产构建一致。本修改晚于 .81 打包，Windows、Intel Mac 新成品与授权公网源仍待验收。
 - 主工作区 `build/bin/qa-cms-year-suggestions/` 保存浏览器截图和原生请求证据。[BMad 记录](../_bmad-output/plan-e12-cms-year-suggestions.md)
+
+## E12 苹果 CMS 详情年份与同年浏览（2026-11-29）
+
+- 详情沿用已配置的 Go 直连片源。记录的 `vod_year` 可为四位数字或数字字符串，Go 按与搜索相同的范围检查，缺失和异常值不返回年份字段。详情使用现有题材标签区显示有效年份。有年份分页能力时可从年份进入同年第一页，兼容桥可显示文字。保留集数、完结状态、播放和收藏动作。[苹果 CMS V10 年份定义与 Query](https://github.com/magicblack/maccms10/blob/f29bb61e052af248241871a06f30d4d751708a00/application/api/controller/Provide.php#L69-L90)
+- 旧前端复现缺少年份入口。Chromium、WebKit 各通过 93 项详情及目录播放回归，覆盖键盘打开、返回详情、异常或缺失年份及无年份分页的桥。超长分类名和年份可同时显示在宽布局里，旧桥的收藏、选集和播放继续可用。首轮 WebKit 有一项既有循环播放测试等待超时，最终整组重跑通过。对照 03 详情设计稿的标签位置，在 1448×1086 与 1180×720、220% 缩放下检查。
+- 类型和生产构建、166 项 Vitest、Go 全量、vet、CMS 竞态及 Windows x64 交叉编译通过。Apple Silicon 的独立 Wails 构建通过本机 HTTPS 验证详情年份和同年第一页请求。测试传输仅以 Go overlay 指向本机，内嵌的 69 个生产前端文件一致，SQLite 完整性为 `ok`。
+- 本修改晚于 .81 打包。授权公网片源及包含本修改的跨平台成品待验收。
+- 主工作区 `build/bin/qa-cms-detail-year/` 保存截图、浏览器和原生请求日志。[BMad 记录](../_bmad-output/plan-e12-cms-detail-year.md)

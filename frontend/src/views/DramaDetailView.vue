@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ChevronLeft, ChevronDown, ChevronUp, ChevronRight, Star, CirclePlay, Heart, Play, Plus, Check, Share2, Flame, Crown, RefreshCw, Landmark, Swords, Sprout, Sparkles } from 'lucide-vue-next'
+import { CalendarDays, ChevronLeft, ChevronDown, ChevronUp, ChevronRight, Star, CirclePlay, Heart, Play, Plus, Check, Share2, Flame, Crown, RefreshCw, Landmark, Swords, Sprout, Sparkles } from 'lucide-vue-next'
+import { hasCatalogYearPage } from '@/bindings'
 import { fallbackCatalogCover, vCancelCatalogCover, getDetail, loadCMSRelatedDramas, groupEpisodes, epHot, type DemoHighlight, type DramaDetail } from '@/mocks/provider'
 import { useRelatedDramas } from '@/mocks/recommendations'
 import { demoClipSources } from '@/player/demoMedia'
@@ -146,7 +147,15 @@ const { cards: guess, canShuffle, shuffle } = useRelatedDramas(recommendationSou
         <div class="meta">
           <h1 ref="detailHeading" tabindex="-1">{{ detail.drama.title }}<span v-if="!detail.drama.providerOnly" class="heat"><Flame :size="20" color="#ff6a3d" fill="#ff6a3d" />{{ detail.drama.heat.toFixed(1) }}万热度</span></h1>
           <div v-if="!detail.drama.providerOnly" class="stats"><span class="score"><Star :size="19" color="#f4b740" fill="#f4b740" /><b>{{ detail.rating }}</b> 分</span><i /><span><CirclePlay :size="17" />{{ detail.plays }}</span><i /><span><Heart :size="17" />{{ detail.favs }}</span></div>
-          <div class="tags"><span v-for="t in detail.drama.tags" :key="t" class="tg"><component :is="tagIcon(t)" :size="15" />{{ t }}</span></div>
+          <div class="tags" :class="{ 'cms-tags': detail.appleCMS }">
+            <span v-for="t in detail.drama.tags" :key="t" class="tg"><component :is="tagIcon(t)" :size="15" /><span>{{ t }}</span></span>
+            <template v-if="detail.catalogYear">
+              <RouterLink v-if="hasCatalogYearPage()" class="tg year-link" data-testid="catalog-year"
+                :to="{ name: 'search', query: { year: String(detail.catalogYear) } }"
+                :aria-label="`浏览 ${detail.catalogYear} 年短剧`"><CalendarDays :size="15" />{{ detail.catalogYear }} 年</RouterLink>
+              <span v-else class="tg" data-testid="catalog-year"><CalendarDays :size="15" />{{ detail.catalogYear }} 年</span>
+            </template>
+          </div>
           <div class="sum"><h4>剧情简介</h4><p :class="{ clamp: !detail.drama.providerOnly && !expanded }" data-testid="summary">{{ expanded ? detail.long : detail.drama.summary }}</p><button v-if="!detail.drama.providerOnly" class="exp" data-testid="expand" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}<component :is="expanded ? ChevronUp : ChevronDown" :size="14" /></button></div>
           <div v-if="detail.cast.length" class="cast">
             <h4>演示主演</h4>
@@ -243,6 +252,14 @@ const { cards: guess, canShuffle, shuffle } = useRelatedDramas(recommendationSou
 .meta { flex: 1; min-width: 0; h1 { display: flex; align-items: baseline; gap: 16px; font-size: 36px; font-weight: 700; } .heat { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; font-weight: 400; color: var(--c-text-2); } }
 .stats { display: flex; align-items: center; margin-top: 6px; font-size: 15px; color: var(--c-text-2); span { display: inline-flex; align-items: center; gap: 6px; } .score { color: var(--c-gold); b { font-size: 22px; } } i { width: 1px; height: 18px; margin: 0 22px; background: var(--c-border-strong); } }
 .tags { display: flex; gap: 12px; margin-top: 12px; } .tg { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--c-surface); border: 1px solid var(--c-border); font-size: 14px; }
+.cms-tags {
+  flex-wrap: wrap;
+  .tg { max-width: 100%; height: auto; min-height: 32px; }
+  .tg svg { flex: none; }
+  .tg span { min-width: 0; overflow-wrap: anywhere; }
+}
+.year-link { color: var(--c-accent-2); }
+.year-link:hover { border-color: var(--c-accent); }
 .sum { position: relative; margin-top: 8px; h4 { font-size: 17px; margin-bottom: 6px; } p { font-size: 14.5px; line-height: 1.6; color: var(--c-text-2); max-width: 760px; padding-right: 60px; &.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } } .exp { position: absolute; right: 8px; top: 34px; display: inline-flex; align-items: center; font-size: 13px; } }
 .cast { display: flex; white-space: nowrap; align-items: center; gap: 12px; margin-top: 12px; h4 { font-size: 17px; margin-right: 6px; } }
 .cm { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 12px 0 6px; border-radius: 26px; background: var(--c-surface); border: 1px solid var(--c-border); width: 200px; i { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; flex: none; } span { flex: 1; text-align: left; b { display: block; font-size: 14px; } em { font-style: normal; font-size: 12px; color: var(--c-text-2); } } }

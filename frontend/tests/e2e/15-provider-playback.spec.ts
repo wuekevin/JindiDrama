@@ -739,6 +739,83 @@ test('CMS detail offers playable same-source titles and ignores recommendations 
   await expect(section).toHaveCount(0)
 })
 
+test('CMS detail links a verified year to the same-year catalog and keeps older bridges usable', async ({ page }, testInfo) => {
+  const desktop = await cmsLibraryFixture(page)
+  await page.goto('/#/home')
+  const missingID = cmsId.replace(/:[0-9]+$/, ':51')
+  const invalidID = cmsId.replace(/:[0-9]+$/, ':52')
+  const longTagID = cmsId.replace(/:[0-9]+$/, ':53')
+  const longTag = 'Catalog'.repeat(24)
+  await page.evaluate(({ id, title, missingID, longTagID, longTag }) => {
+    const app = (window as unknown as { go: { app: { App: Record<string, unknown> } } }).go.app.App
+    const years: [string, number, number, string][] = []
+    Object.assign(window, { detailYearRequests: years })
+    app.CatalogDetail = async (requested: string) => ({
+      drama: { id: requested, title: requested === id ? title : requested === missingID ? '无年份样片'
+        : requested === longTagID ? '长题材样片' : '异常年份样片',
+        tags: [requested === longTagID ? longTag : '海岛'], summary: '授权目录样本', episodeCount: 1, updatedTo: 1 },
+      episodes: [{ id: 'episode-1', dramaId: requested, index: 1, available: true }],
+      ...(requested === id || requested === longTagID ? { year: 2024, completion: 'finished' } : requested === missingID ? {} : { year: 2024.5 }),
+    })
+    app.CatalogYearPage = async (query: string, page: number, year: number, completion: string) => {
+      years.push([query, page, year, completion])
+      return { entries: [{ id, title: '同年目录样片', tags: ['海岛'], summary: '同年样本', episodeCount: 1, updatedTo: 1 }],
+        page, hasMore: false }
+    }
+  }, { id: cmsId, title: cmsTitle, missingID, longTagID, longTag })
+
+  await page.getByRole('region', { name: '片源目录' }).getByTestId('drama-card').click()
+  const year = page.getByRole('link', { name: '浏览 2024 年短剧' })
+  await expect(year).toHaveText('2024 年')
+  await expect(page.getByTestId('catalog-watch-now')).toBeEnabled()
+  await page.screenshot({ path: testInfo.outputPath('cms-detail-year-default.png') })
+  if (testInfo.project.name === 'webkit') {
+    await page.setViewportSize({ width: 1180, height: 720 })
+    await page.locator('html').evaluate(html => { html.style.setProperty('--user-zoom', '2.2') })
+    await year.scrollIntoViewIfNeeded()
+    await expect(year).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: testInfo.outputPath('cms-detail-year-220.png') })
+  }
+  await year.press('Enter')
+  await expect(page).toHaveURL(/#\/search\?year=2024$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('2024 年短剧')
+  await expect(page.getByTestId('result-card')).toContainText('同年目录样片')
+  expect(await page.evaluate(() => (window as Window & { detailYearRequests?: unknown[] }).detailYearRequests)).toEqual([['', 1, 2024, '']])
+  await page.goBack()
+  await expect(year).toBeVisible()
+  await expect(page.getByRole('button', { name: '第1集' })).toBeEnabled()
+
+  for (const [id, title] of [[missingID, '无年份样片'], [invalidID, '异常年份样片']]) {
+    await page.evaluate((id) => { window.location.hash = '/catalog/' + encodeURIComponent(id) }, id)
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await expect(page.getByTestId('catalog-year')).toHaveCount(0)
+    await expect(page.getByTestId('catalog-watch-now')).toBeEnabled()
+  }
+  await page.setViewportSize({ width: 1448, height: 1086 })
+  await page.locator('html').evaluate(html => { html.style.removeProperty('--user-zoom') })
+  await page.evaluate((id) => { window.location.hash = '/catalog/' + encodeURIComponent(id) }, longTagID)
+  await expect(page.getByRole('heading', { name: '长题材样片' })).toBeVisible()
+  await expect(page.getByTestId('page-detail')).toHaveClass(/\bwide\b/)
+  const yearInsideTags = () => year.evaluate(element =>
+    element.getBoundingClientRect().right <= element.parentElement!.getBoundingClientRect().right + 1)
+  await expect.poll(yearInsideTags).toBe(true)
+  const tag = page.getByText(longTag, { exact: true })
+  await expect(tag).toBeVisible()
+  expect(await tag.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+
+  await page.evaluate((id) => {
+    delete (window as unknown as { go: { app: { App: Record<string, unknown> } } }).go.app.App.CatalogYearPage
+    window.location.hash = '/catalog/' + encodeURIComponent(id)
+  }, cmsId)
+  await expect(page.getByTestId('catalog-year')).toHaveText('2024 年')
+  await expect(year).toHaveCount(0)
+  await expect(page.getByTestId('catalog-watch-now')).toBeEnabled()
+  await page.getByTestId('fav').click()
+  await expect.poll(desktop.favorites).toContain(cmsId)
+  await page.getByRole('button', { name: '第1集' }).click()
+  await expect(page).toHaveURL(/\/play\/1$/)
+})
+
 test('CMS detail shows supplied credits and completion without guessing missing data', async ({ page }, testInfo) => {
   await cmsLibraryFixture(page)
   await page.goto('/#/home')

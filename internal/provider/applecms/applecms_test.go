@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -284,6 +285,54 @@ func TestCatalogYearClearingPreservesKeywordCompletionAndFixedParameters(t *test
 			}
 			if calls.Load() != 2 {
 				t.Fatalf("want two requests, got %d", calls.Load())
+			}
+		})
+	}
+}
+
+func TestCatalogDetailProjectsValidYearWithoutChangingPlayback(t *testing.T) {
+	for _, test := range []struct {
+		name, field string
+		want        int
+	}{
+		{"number", `,"vod_year":2024`, 2024},
+		{"padded string", `,"vod_year":" 2025 "`, 2025},
+		{"missing", "", 0},
+		{"null", `,"vod_year":null`, 0},
+		{"fraction", `,"vod_year":2024.0`, 0},
+		{"zero", `,"vod_year":"0000"`, 0},
+		{"extra digits", `,"vod_year":20245`, 0},
+		{"object", `,"vod_year":{"year":2024}`, 0},
+		{"lower bound", `,"vod_year":1000`, 1000},
+		{"upper bound", `,"vod_year":9999`, 9999},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("ids") != "42" {
+					t.Errorf("unexpected query: %s", r.URL.RawQuery)
+				}
+				_, _ = fmt.Fprintf(w, `{"code":1,"list":[{"vod_id":42,"vod_name":"样片","vod_isend":1,"vod_play_url":"1$https://media.example.test/one.mp4"%s}]}`, test.field)
+			}))
+			t.Cleanup(server.Close)
+			p := fixtureProvider(t, server.URL, server.Client())
+			detail, err := p.CatalogDetail(t.Context(), p.idPrefix+"42")
+			if err != nil || detail.Year != test.want || detail.Completion != "finished" || len(detail.Episodes) != 1 || !detail.Episodes[0].Available {
+				t.Fatalf("unexpected year or playable detail: %+v, %v", detail, err)
+			}
+			encoded, err := json.Marshal(detail)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var bridge map[string]json.RawMessage
+			if err := json.Unmarshal(encoded, &bridge); err != nil {
+				t.Fatal(err)
+			}
+			wantField := ""
+			if test.want != 0 {
+				wantField = strconv.Itoa(test.want)
+			}
+			if string(bridge["year"]) != wantField {
+				t.Fatalf("unexpected bridge year: %s", encoded)
 			}
 		})
 	}

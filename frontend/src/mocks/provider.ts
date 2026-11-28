@@ -233,7 +233,7 @@ export async function searchDramas(q: string, f: SearchFilters = {}, mode: 'norm
 }
 
 export interface DemoHighlight { id: number; title: string; dur: string }
-export interface DramaDetail { drama: Drama; episodes: { id?: string; index: number; available: boolean }[]; catalogPlayback?: boolean; appleCMS?: boolean; catalogGenreID?: string; catalogCredits?: { cast?: string[]; directors?: string[] }; rating?: number; plays?: string; favs?: string; cast: readonly CastMember[]; schedule?: string; long: string; seasons: DemoSeason[]; highlights: DemoHighlight[] }
+export interface DramaDetail { drama: Drama; episodes: { id?: string; index: number; available: boolean }[]; catalogPlayback?: boolean; appleCMS?: boolean; catalogGenreID?: string; catalogCredits?: { cast?: string[]; directors?: string[] }; catalogYear?: number; rating?: number; plays?: string; favs?: string; cast: readonly CastMember[]; schedule?: string; long: string; seasons: DemoSeason[]; highlights: DemoHighlight[] }
 const DEMO_HIGHLIGHTS: DemoHighlight[] = [1, 2, 3].map((id) => ({ id, title: `演示片段 ${id}`, dur: '00:24' }))
 export async function getDetail(id: string, mode: 'normal'|'error' = 'normal', catalogRoute = false): Promise<DramaDetail | null> {
   await delay(120)
@@ -258,6 +258,7 @@ export async function getDetail(id: string, mode: 'normal'|'error' = 'normal', c
         ? { cast: metadata.cast, directors: metadata.directors } : undefined
       const schedule = metadata?.completion === 'finished' ? '已完结'
         : metadata?.completion === 'ongoing' ? '连载中' : undefined
+      const year = metadata?.year
       return {
         drama, episodes: (episodes ?? []).filter(({ dramaId, index }) =>
           dramaId === id && Number.isInteger(index) && index > 0 && index <= drama.episodeCount,
@@ -266,6 +267,7 @@ export async function getDetail(id: string, mode: 'normal'|'error' = 'normal', c
         appleCMS,
         catalogGenreID: typeof genre === 'string' && /^[1-9][0-9]{0,29}$/.test(genre) ? genre : undefined,
         catalogCredits: credits,
+        catalogYear: appleCMS && typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999 ? year : undefined,
         cast: [], schedule, long: record.summary, seasons: [], highlights: [],
       }
     } catch (error) {
