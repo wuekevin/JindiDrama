@@ -115,6 +115,50 @@ try {
                 } finally {
                     $publicCertificate.Dispose()
                 }
+
+                $validityError = 'The Windows signing certificate is outside its validity period'
+                $endEntityError = 'The Windows signing certificate must be an end-entity certificate'
+                $usageCases = @(
+                    @{ From = -5; Until = 60; Eku = '1.3.6.1.5.5.7.3.3'; Usage = 'DigitalSignature'; Error = '' },
+                    @{ From = -60; Until = -5; Error = $validityError },
+                    @{ From = 5; Until = 60; Error = $validityError },
+                    @{ From = -5; Until = 60; Eku = '1.3.6.1.5.5.7.3.1'; Error = 'The Windows signing certificate does not allow code signing' },
+                    @{ From = -5; Until = 60; Usage = 'KeyEncipherment'; Error = 'The Windows signing certificate does not allow digital signatures' },
+                    @{ From = -5; Until = 60; CA = $true; Error = $endEntityError },
+                    @{ From = -5; Until = 60; LegacyConstraints = '300403020780'; Error = $endEntityError },
+                    @{ From = -5; Until = 60; LegacyConstraints = '300403020640'; Error = '' }
+                )
+                foreach ($case in $usageCases) {
+                    $request.CertificateExtensions.Clear()
+                    if ($case.Eku) {
+                        $oids = [System.Security.Cryptography.OidCollection]::new()
+                        $null = $oids.Add([System.Security.Cryptography.Oid]::new($case.Eku))
+                        $request.CertificateExtensions.Add(
+                            [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids, $true))
+                    }
+                    if ($case.Usage) {
+                        $request.CertificateExtensions.Add(
+                            [System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+                                [System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]$case.Usage, $true))
+                    }
+                    if ($case.CA) {
+                        $request.CertificateExtensions.Add(
+                            [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $false, 0, $true))
+                    }
+                    if ($case.LegacyConstraints) {
+                        $request.CertificateExtensions.Add(
+                            [System.Security.Cryptography.X509Certificates.X509Extension]::new(
+                                '2.5.29.10', [Convert]::FromHexString($case.LegacyConstraints), $true))
+                    }
+                    $usageCertificate = $request.CreateSelfSigned($now.AddMinutes($case.From), $now.AddMinutes($case.Until))
+                    try {
+                        Test-PfxPreflight (ConvertTo-FixturePfx @($usageCertificate) $password) $password $case.Error
+                    } finally {
+                        $usageCertificate.Dispose()
+                    }
+                }
+                $request.CertificateExtensions.Clear()
+
                 $issuerKey = [System.Security.Cryptography.RSA]::Create(2048)
                 try {
                     $issuerRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(

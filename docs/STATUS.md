@@ -1738,3 +1738,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 前端类型和生产构建、166 项 Vitest 通过。Chromium、WebKit 各通过 45 项搜索和目录回归。同一普通关键词空态在 1448×1086 默认窗口和 1180×720、220% 缩放下截图。对照 02 搜索设计稿，核对标题、关键词强调、筛选控件、最近搜索和主内容区位置。原稿提供有结果页面，空态沿用项目现有信息布局。
 - 本次修复晚于 .80 打包提交。当前 GitHub 默认分支仍为 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`。只读复核显示签名环境、仓库级 Actions secrets 和 Release 均为 0。
 - 主工作区 `build/bin/qa-cms-search-empty/` 保存测试和截图。[BMad 记录](../_bmad-output/plan-e02-cms-search-empty.md)
+
+## E13 Windows 签名证书用途预检（2026-11-29）
+
+- Windows 正式打包在载入 PFX 后检查唯一带私钥的证书。过期、尚未生效、CA、用途限制中缺少代码签名或密钥用途不允许数字签名的证书会在构建前被拒绝。允许未设用途扩展的兼容证书和附带公共证书链的 PFX。信任链、实际签名和时间戳继续由原有的成品验签检查。
+- 用合成证书复现旧预检接受过期证书。修复后的有效证书、过期、尚未生效、仅 TLS、不可数字签名和 CA 用例通过，涵盖新旧两种基础约束扩展。复验错密码、无私钥、多个私钥和公共证书链。PowerShell 原脚本的本机负向及模拟签名用例，26 项 Node 发行测试、actionlint 和发行历史检查均通过。[Microsoft 证书用途说明](https://learn.microsoft.com/en-us/windows/win32/appxpkg/how-to-sign-a-package-using-signtool) · [Windows 基础约束策略](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certverifycertificatechainpolicy)
+- PFX 证书级用例在 macOS 使用仅供夹具的系统默认密钥模式，运行前后系统钥匙串登记一致。Windows CI 将运行同一批用例并采用原预检的临时密钥模式。真实 Windows 签名和公有信任链验收待正式凭据，本地没有触发 GitHub 打包。
+- 主工作区 `build/bin/qa-windows-pfx-signing-usage/` 保存复现和回归证据。[BMad 记录](../_bmad-output/plan-e13-windows-pfx-signing-usage.md)
