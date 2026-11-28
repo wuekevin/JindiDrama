@@ -1765,3 +1765,10 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - Go 全量、vet、模块校验、166 项 Vitest、26 项 Node 发行脚本、32 项 macOS Python 测试、PowerShell 本机签名夹具及 actionlint 通过。首轮 Go 在生产前端尚未生成时启动，构建后重跑通过。Go 开发和生产源码、三个架构的二进制以及 npm 完整和生产依赖审计均未报告已知漏洞。合成 PFX 专项在 macOS 使用仅供夹具的密钥存储模式通过。
 - Windows 原生安装和 WebView2、Intel Mac 原生运行、当前批次 GitHub 打包与 CI、正式签名和公证、正式附件和签名版在线升级、授权公网片源联调仍待验收。GitHub 最新通过的打包源码仍为 `05d723ba814e95d0aad784112a9e773dd8384f45`，签名环境与 Release 数量均为 0。
 - 主工作区 `build/bin/qa-release-source-81/packages/windows/` 和 `build/bin/qa-release-source-81/packages/macos/` 各含 `SHA256SUMS.txt`。浏览器、原生和 SHA-256 日志在 `build/bin/qa-release-source-81/`，升级在 `build/bin/qa-release80-upgrade81/`。[BMad 记录](../_bmad-output/plan-e13-local-candidate81-packages.md)
+
+## E13 .81 默认分支同步审核（2026-11-29）
+
+- 本地审核引用 `codex/default-branch-sync-review-81` 指向 `f22e2f37db383b4826b8fd1e65896304a872587a`。它从上一审核候选无冲突合入 .81，包含已核对的远端默认分支与本地两条未推送提交，可从远端现有默认分支快进。完整文件树与 `c0cb30c72f69d052d57d72af9a86c36e7755c136` 一致，与 .81 实际打包提交仅有 BMad 验收计划和 STATUS 两个文件的差异。
+- 按 GitHub 当前 35 条开放 Dependabot 告警逐项对照，两套解析后的 Go 模块图与 npm 锁文件均来自对应提交。远端旧版本命中全部 35 条，含 8 条严重、8 条高危和 19 条中危。候选依赖命中 0 条。审核候选重建的生产前端摘要与 .81 完全相同。166 项 Vitest、Go 全量及 vet 通过，完整 npm 审计报告 0 项。
+- 默认分支审核引用保留旧历史，按预期被独立发行历史检查拒绝。实际打包所用的独立 .81 提交通过该检查。审核期间两次只读核对远端默认分支仍为 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`，审核引用仅存在本机。GitHub 告警仍按远端现有默认分支计算。
+- 主工作区 `build/bin/qa-default-branch-sync-81/` 保存 Git 树来源、告警明细和重建日志。[BMad 记录](../_bmad-output/plan-e13-default-branch-sync-81.md)
