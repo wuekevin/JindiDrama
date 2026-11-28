@@ -18,8 +18,9 @@ test.describe('06 弹幕设置', () => {
   test('hot only reduces count', async ({ page }) => { const n = await page.getByTestId('danmaku-item').count(); await page.getByTestId('dm-hot').click(); expect(await page.getByTestId('danmaku-item').count()).toBeLessThanOrEqual(n) })
   test('blocked keyword add/remove & validation', async ({ page }) => {
     await page.getByTestId('kw-add-btn').click(); await page.getByTestId('kw-confirm').click(); await expect(page.getByTestId('toast').last()).toContainText('不能为空')
-    await page.getByTestId('kw-input').fill('剧透'); await page.getByTestId('kw-confirm').click(); await expect(page.getByTestId('toast').last()).toContainText('已存在')
-    await page.getByTestId('kw-input').fill('太甜'); await page.getByTestId('kw-confirm').click(); await expect(page.getByTestId('kw').filter({ hasText: '太甜' })).toHaveCount(1)
+    const keyword = page.getByRole('textbox', { name: '要屏蔽的关键词', exact: true })
+    await keyword.fill('剧透'); await page.getByTestId('kw-confirm').click(); await expect(page.getByTestId('toast').last()).toContainText('已存在')
+    await keyword.fill('太甜'); await page.getByTestId('kw-confirm').click(); await expect(page.getByTestId('kw').filter({ hasText: '太甜' })).toHaveCount(1)
     await expect(page.getByTestId('danmaku-item').filter({ hasText: '太甜' })).toHaveCount(0)
     await page.getByRole('button', { name: '移除太甜' }).click(); await expect(page.getByTestId('kw').filter({ hasText: '太甜' })).toHaveCount(0)
   })

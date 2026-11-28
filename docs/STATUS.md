@@ -1548,3 +1548,8 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 只读查询确认 GitHub `main` 仍为 `8b8b17f82b8b535dc99bbaea07ec83ad709f3c28`。35 条开放 Dependabot 告警中 8 条严重、8 条高危。逐项对照默认分支锁定文件与当前候选实际 Go 模块图及 npm 锁定版本。默认分支命中 35 条受影响范围，候选命中 0 条。Go 开发与生产扫描，以及 npm 生产与完整依赖审计均未报告漏洞。
 - 新的本地审核分支 `codex/default-branch-sync-review-20261128` 指向 `7b272cffa08a5a75d2a1854e240951527ed2c45d`，其 Git 文件树与独立发行源码 `b82c78877513aa5e692817d16ba301d717a811ec` 完全一致，可从远端默认分支基线快进。它保留本地 main 两条未推送提交及历史，不含工作区未提交文件。Windows 回滚和备份恢复涉及的 Go 文件与通过托管验收的 .67.2 对应文件逐字节相同。独立发行源码检查和 .75 双平台 13 项 SHA-256 复验通过。
 - 远端读回确认默认分支和审核分支均未变更。审核分支保留旧默认分支历史，正式打包仍从独立发行提交运行。默认分支上的 Dependabot 警告需在获准同步后按 GitHub 实际状态复查。证据见 `build/bin/qa-default-branch-sync-latest/`。[BMad](../_bmad-output/plan-e13-default-branch-sync-rehearsal.md)
+
+## E05/E06 .75 评论与弹幕原生验收及屏蔽词无障碍修复（2026-11-28）
+
+- 原始 .75 在 Apple Silicon 用隔离资料发布两条评论再删除选中项。退出后剩余一条本人评论与 12 条演示评论逐项匹配。实际播放第 32 集并在 2868 毫秒处发送弹幕。屏蔽词拒绝对应消息入库，重启后保留评论、弹幕和屏蔽词。第 31 集没有看到第 32 集的记录。SQLite 完整性、App 互动竞态专项及原 .75 双平台 13 项 SHA-256 复验通过。
+- 原始 .75 的屏蔽词输入框在 WKWebView 辅助功能树中没有名称。共享组件新增「要屏蔽的关键词」名称，保持原占位提示。旧前端以角色和名称查找复现失败，修复后 Chromium 和 WebKit 的 19 项弹幕交互各通过，Vitest 135 项通过。临时签名测试应用使用新构建的 69 个内嵌前端文件，实际键盘聚焦能读取名称。输入屏蔽词后重启仍生效，拒绝的消息未写入 SQLite。无障碍修复晚于 .75，待下一次集中打包。证据见 `build/bin/qa-release75-native-interactions/`。[BMad](../_bmad-output/plan-e06-danmaku-keyword-field-name.md)

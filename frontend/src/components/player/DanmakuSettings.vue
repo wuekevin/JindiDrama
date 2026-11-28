@@ -74,7 +74,7 @@ const pct = (v: number, lo: number, hi: number) => ((v - lo) / (hi - lo)) * 100
     </div>
     <div v-if="!localOnly" class="row sw"><Flame :size="22" color="#ff6a3d" fill="#ff6a3d" /><div><b>仅看热评弹幕</b><small>仅显示高赞、精选的优质弹幕</small></div><button class="tg" :class="{ on: d.hotOnly }" role="switch" :aria-checked="d.hotOnly" aria-label="仅看热评弹幕" data-testid="dm-hot" @click="d.hotOnly = !d.hotOnly"><i /></button></div>
     <div class="card kw"><div class="kh"><ShieldCheck :size="22" /><div><b>屏蔽关键词</b><small>包含以下关键词的弹幕将不再显示</small></div><button class="add" data-testid="kw-add-btn" @click="adding = !adding"><Plus :size="14" />添加</button></div>
-      <div v-if="adding" class="addrow"><input v-model="word" placeholder="输入要屏蔽的关键词" data-testid="kw-input" @keydown.enter="addWord" /><button data-testid="kw-confirm" @click="addWord">确定</button></div>
+      <div v-if="adding" class="addrow"><input v-model="word" placeholder="输入要屏蔽的关键词" aria-label="要屏蔽的关键词" data-testid="kw-input" @keydown.enter="addWord" /><button data-testid="kw-confirm" @click="addWord">确定</button></div>
       <ul><li v-for="w in d.blocked" :key="w" data-testid="kw">{{ w }}<button :aria-label="`移除${w}`" @click="s.removeBlock(w)"><X :size="12" /></button></li></ul></div>
     <div class="send"><h4><MessageSquareText :size="22" />发送弹幕</h4><div class="srow"><div class="ip"><input v-model="draft.text" :placeholder="localOnly ? '在当前播放位置添加弹幕' : '发一条弹幕，和大家一起聊剧情吧~'" aria-label="弹幕内容" data-testid="dm-input" @keydown.enter="send" /><Smile :size="22" /></div><button class="go" data-testid="dm-send" :disabled="draft.sending" @click="send()">发送</button></div>
       <details v-if="localItems.length" class="local-log" data-testid="dm-local-log">
