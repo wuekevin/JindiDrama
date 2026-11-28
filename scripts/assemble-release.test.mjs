@@ -80,7 +80,8 @@ async function uploadedAssets(directory) {
 }
 
 test('keeps the release checkout clean through verification before stamping the build version', async () => {
-  const workflow = await readFile(new URL('../.github/workflows/package.yml', import.meta.url), 'utf8')
+  const text = await readFile(new URL('../.github/workflows/package.yml', import.meta.url), 'utf8')
+  const workflow = text.replaceAll('\r\n', '\n')
   const cleanCheck = workflow.indexOf('changes=$(git -C .. status --porcelain)')
   const stamp = workflow.indexOf('go run ./cmd/validate-package-version -wails-config wails.json')
   assert.ok(cleanCheck >= 0 && cleanCheck < stamp, 'version stamping must follow the clean checkout check')
