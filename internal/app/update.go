@@ -92,10 +92,15 @@ func (a *App) checkReleaseUpdate(ctx context.Context, stableAPI, previewAPI, ins
 	if channel == update.Preview {
 		check, api = update.CheckPreview, previewAPI
 	}
-	result, err := check(ctx, nil, api, installed)
+	result, err := check(ctx, update.NewCheckClient(a.updateCheckRetryAt), api, installed)
 
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
+	// An overlapping request can report a rate limit even after its result is superseded.
+	var limited update.CheckRateLimitError
+	if errors.As(err, &limited) && limited.RetryAt.After(a.updateRetryAt) {
+		a.updateRetryAt = limited.RetryAt
+	}
 	if revision != a.updateRevision {
 		return update.Result{}, errors.New("已有较新的版本检查请求")
 	}
@@ -104,6 +109,12 @@ func (a *App) checkReleaseUpdate(ctx context.Context, stableAPI, previewAPI, ins
 		a.releaseAsset = result.Download
 	}
 	return result, err
+}
+
+func (a *App) updateCheckRetryAt() time.Time {
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	return a.updateRetryAt
 }
 
 // notify 发送系统通知（失败只记日志，不影响主流程）。

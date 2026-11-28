@@ -1,12 +1,17 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"jindi-drama/internal/storage/sqlite"
+	"jindi-drama/internal/update"
 )
 
 const validReleasePage = "https://github.com/wuekevin/JindiDrama/releases/tag/v2.0.0"
@@ -41,6 +46,179 @@ func TestOpenReleasePageRequiresLatestVerifiedCheck(t *testing.T) {
 		t.Fatal("expected failed check")
 	}
 	expectReleasePageError(t, a, validReleasePage, "不允许打开该链接")
+}
+
+func TestUpdateRateLimitBlocksChecksAcrossChannels(t *testing.T) {
+	a := New()
+	var err error
+	a.store, err = sqlite.Open(filepath.Join(t.TempDir(), "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.store.Close() })
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		count := requests.Add(1)
+		if req.URL.Path == "/latest" && count == 1 {
+			_, _ = w.Write([]byte(stableReleaseFixture))
+			return
+		}
+		if req.URL.Path == "/releases" {
+			_, _ = w.Write([]byte(`[` + stableReleaseFixture + `]`))
+			return
+		}
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	stableAPI, previewAPI := server.URL+"/latest", server.URL+"/releases"
+	check := func() error {
+		_, err := a.checkReleaseUpdate(t.Context(), stableAPI, previewAPI, "v1.0.0")
+		return err
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	expectReleasePageError(t, a, validReleasePage, "窗口尚未就绪")
+	const limited = "GitHub 检查更新请求过于频繁，请稍后重试"
+	expectLimit := func() {
+		t.Helper()
+		if err := check(); err == nil || err.Error() != limited {
+			t.Fatalf("check error = %v, want %q", err, limited)
+		}
+	}
+	expectLimit()
+	expectReleasePageError(t, a, validReleasePage, "不允许打开该链接")
+	expectLimit()
+	if err := a.SetUpdateChannel("preview"); err != nil {
+		t.Fatal(err)
+	}
+	expectLimit()
+	if count := requests.Load(); count != 2 {
+		t.Fatalf("requests before the retry window ended = %d, want 2", count)
+	}
+	a.updateMu.Lock()
+	a.updateRetryAt = time.Now().Add(-time.Second)
+	a.updateMu.Unlock()
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	if count := requests.Load(); count != 3 {
+		t.Fatalf("requests after the retry window ended = %d, want 3", count)
+	}
+	expectReleasePageError(t, a, validReleasePage, "窗口尚未就绪")
+}
+
+func TestUpdateRateLimitKeepsLongestOverlappingWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name, older, newer string
+		olderIsLonger      bool
+	}{
+		{"older longer", "120", "30", true},
+		{"newer longer", "30", "120", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := New()
+			started := make(chan struct{})
+			complete := make(chan struct{})
+			release := sync.OnceFunc(func() { close(complete) })
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				delay := tc.newer
+				if req.URL.Path == "/older" {
+					close(started)
+					<-complete
+					delay = tc.older
+				}
+				w.Header().Set("Retry-After", delay)
+				w.WriteHeader(http.StatusTooManyRequests)
+			}))
+			defer server.Close()
+			defer release()
+
+			older := make(chan error, 1)
+			go func() {
+				_, err := a.checkReleaseUpdate(t.Context(), server.URL+"/older", "", "v1.0.0")
+				older <- err
+			}()
+			select {
+			case <-started:
+			case <-time.After(10 * time.Second):
+				t.Fatal("older request never started")
+			}
+			_, err := a.checkReleaseUpdate(t.Context(), server.URL+"/newer", "", "v1.0.0")
+			var newer update.CheckRateLimitError
+			if !errors.As(err, &newer) || newer.RetryAt.IsZero() {
+				t.Fatalf("newer check returned no retry deadline: %v", err)
+			}
+			release()
+			if err := <-older; err == nil || err.Error() != "已有较新的版本检查请求" {
+				t.Fatalf("older check returned %v, want superseded error", err)
+			}
+			a.updateMu.Lock()
+			deadline := a.updateRetryAt
+			a.updateMu.Unlock()
+			if tc.olderIsLonger && !deadline.After(newer.RetryAt) || !tc.olderIsLonger && !deadline.Equal(newer.RetryAt) {
+				t.Fatalf("retry deadline %v did not keep the longer window, newer deadline %v", deadline, newer.RetryAt)
+			}
+		})
+	}
+}
+
+func TestUpdateRateLimitStopsAnOverlappingPreviewPage(t *testing.T) {
+	a := New()
+	var err error
+	a.store, err = sqlite.Open(filepath.Join(t.TempDir(), "settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.store.Close() })
+	if err := a.SetUpdateChannel("preview"); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	complete := make(chan struct{})
+	release := sync.OnceFunc(func() { close(complete) })
+	var secondPages atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/limited" {
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		if req.URL.Query().Get("page") == "1" {
+			close(started)
+			<-complete
+			w.Header().Set("Link", `<https://example.invalid/releases?page=2>; rel="next"`)
+		} else {
+			secondPages.Add(1)
+		}
+		_, _ = w.Write([]byte(`[` + stableReleaseFixture + `]`))
+	}))
+	defer server.Close()
+	defer release()
+
+	older := make(chan error, 1)
+	go func() {
+		_, err := a.checkReleaseUpdate(t.Context(), "", server.URL+"/preview", "v1.0.0")
+		older <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("preview page never started")
+	}
+	_, err = a.checkReleaseUpdate(t.Context(), "", server.URL+"/limited", "v1.0.0")
+	var limited update.CheckRateLimitError
+	if !errors.As(err, &limited) || limited.RetryAt.IsZero() {
+		t.Fatalf("expected active retry window: %v", err)
+	}
+	release()
+	if err := <-older; err == nil {
+		t.Fatal("superseded preview check must not expose a candidate")
+	}
+	if count := secondPages.Load(); count != 0 {
+		t.Fatalf("preview requested %d second pages during cooldown, want 0", count)
+	}
 }
 
 func TestNewerUpdateCheckInvalidatesPendingResponse(t *testing.T) {

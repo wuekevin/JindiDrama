@@ -43,6 +43,15 @@ type Result struct {
 	Download       *Asset `json:"-"`
 }
 
+// CheckRateLimitError carries the GitHub retry deadline while preserving the desktop message.
+type CheckRateLimitError struct {
+	RetryAt time.Time
+}
+
+func (CheckRateLimitError) Error() string {
+	return "GitHub 检查更新请求过于频繁，请稍后重试"
+}
+
 type release struct {
 	Tag    string         `json:"tag_name"`
 	URL    string         `json:"html_url"`
@@ -169,12 +178,33 @@ func releaseResult(res Result, r release, installed, latest string) (Result, err
 	return res, nil
 }
 
+// NewCheckClient checks the shared retry deadline before each release request.
+func NewCheckClient(retryAt func() time.Time) *http.Client {
+	client := &http.Client{
+		Timeout:       8 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	if retryAt != nil {
+		client.Transport = checkTransport{RoundTripper: http.DefaultTransport, retryAt: retryAt}
+	}
+	return client
+}
+
+type checkTransport struct {
+	http.RoundTripper
+	retryAt func() time.Time
+}
+
+func (t checkTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if retryAt := t.retryAt(); retryAt.After(time.Now()) {
+		return nil, CheckRateLimitError{RetryAt: retryAt}
+	}
+	return t.RoundTripper.RoundTrip(req)
+}
+
 func readReleaseJSON(ctx context.Context, client *http.Client, api string, target any) (http.Header, bool, error) {
 	if client == nil {
-		client = &http.Client{
-			Timeout:       8 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		}
+		client = NewCheckClient(nil)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api, nil)
 	if err != nil {
@@ -184,6 +214,10 @@ func readReleaseJSON(ctx context.Context, client *http.Client, api string, targe
 	req.Header.Set("User-Agent", "JindiDrama-update-check")
 	resp, err := client.Do(req)
 	if err != nil {
+		var limited CheckRateLimitError
+		if errors.As(err, &limited) {
+			return nil, false, limited
+		}
 		return nil, false, errors.New("检查更新失败：网络不可用")
 	}
 	defer resp.Body.Close()
@@ -191,7 +225,7 @@ func readReleaseJSON(ctx context.Context, client *http.Client, api string, targe
 		return nil, false, nil
 	}
 	if isGitHubRateLimited(resp) {
-		return nil, false, errors.New("GitHub 检查更新请求过于频繁，请稍后重试")
+		return nil, false, CheckRateLimitError{RetryAt: checkRetryAt(resp.Header, time.Now())}
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, false, fmt.Errorf("检查更新失败：服务返回 %d", resp.StatusCode)
@@ -209,6 +243,30 @@ func readReleaseJSON(ctx context.Context, client *http.Client, api string, targe
 func isGitHubRateLimited(resp *http.Response) bool {
 	return resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden &&
 		(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")
+}
+
+func checkRetryAt(headers http.Header, now time.Time) time.Time {
+	var deadline time.Time
+	value := strings.TrimSpace(headers.Get("Retry-After"))
+	const maxDelay time.Duration = 1<<63 - 1
+	const maxSeconds = uint64(maxDelay / time.Second)
+	if seconds, err := strconv.ParseUint(value, 10, 64); err == nil && seconds <= maxSeconds {
+		deadline = now.Add(time.Duration(seconds) * time.Second)
+	} else if date, err := http.ParseTime(value); err == nil {
+		deadline = date
+	}
+	if headers.Get("X-RateLimit-Remaining") == "0" {
+		epoch, err := strconv.ParseInt(strings.TrimSpace(headers.Get("X-RateLimit-Reset")), 10, 64)
+		if err == nil && epoch > now.Unix() && epoch <= now.Add(maxDelay).Unix() {
+			if reset := time.Unix(epoch, 0); reset.After(deadline) {
+				deadline = reset
+			}
+		}
+	}
+	if deadline.After(now) {
+		return deadline
+	}
+	return time.Time{}
 }
 
 // Compare compares full SemVer versions with or without the conventional v prefix.

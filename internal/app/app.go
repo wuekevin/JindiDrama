@@ -56,6 +56,7 @@ type App struct {
 	cacheFallback     bool
 	updateMu          sync.Mutex
 	updateRevision    uint64
+	updateRetryAt     time.Time
 	releaseURL        string
 	releaseAsset      *update.Asset
 	cancelUpdate      context.CancelFunc

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -110,6 +112,45 @@ func TestCheckReportsGitHubRateLimit(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestCheckRetryAt(t *testing.T) {
+	now := time.Date(2026, 11, 28, 3, 0, 0, 0, time.UTC)
+	seconds := func(offset time.Duration) string { return strconv.FormatInt(now.Add(offset).Unix(), 10) }
+	date := func(offset time.Duration) string { return now.Add(offset).Format(http.TimeFormat) }
+	for _, tc := range []struct {
+		name, retry, remaining, reset string
+		wait                          time.Duration
+	}{
+		{"delay", " 60 ", "", "", time.Minute},
+		{"date", date(40 * time.Second), "", "", 40 * time.Second},
+		{"reset", "", "0", seconds(time.Minute), time.Minute},
+		{"longer reset", "30", "0", seconds(time.Minute), time.Minute},
+		{"longer delay", "60", "0", seconds(30 * time.Second), time.Minute},
+		{"malformed delay with reset", "invalid", "0", seconds(time.Minute), time.Minute},
+		{"reset with quota", "", "3", seconds(time.Minute), 0},
+		{"expired date", date(-time.Minute), "", "", 0},
+		{"expired reset", "", "0", seconds(-time.Minute), 0},
+		{"zero delay", "0", "", "", 0},
+		{"invalid delay", "-1", "", "", 0},
+		{"overflowing delay", "9223372036854775807", "", "", 0},
+		{"overflowing reset", "", "0", "9223372036854775807", 0},
+		{"no headers", "", "", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			headers := make(http.Header)
+			headers.Set("Retry-After", tc.retry)
+			headers.Set("X-RateLimit-Remaining", tc.remaining)
+			headers.Set("X-RateLimit-Reset", tc.reset)
+			var want time.Time
+			if tc.wait != 0 {
+				want = now.Add(tc.wait)
+			}
+			if got := checkRetryAt(headers, now); !got.Equal(want) {
+				t.Fatalf("retry deadline = %v, want %v", got, want)
+			}
+		})
 	}
 }
 
