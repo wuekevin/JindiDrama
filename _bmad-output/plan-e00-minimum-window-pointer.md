@@ -1,6 +1,6 @@
 ---
 title: 'E00 最小桌面窗口的鼠标操作'
-type: quality
+type: chore
 ticket: ''
 created: '2026-11-28'
 status: built
