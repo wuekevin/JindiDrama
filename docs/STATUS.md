@@ -1380,3 +1380,9 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 旧版收到含 `Retry-After: 60` 的限流后，在同一频道复查及切换预发布会再发两次请求。现在按有效的 `Retry-After` 或额度清零时的 `X-RateLimit-Reset` 确定截止时间。有两个未来截止值时取较晚值。等待期内继续显示已有提示，到期后手动复查恢复。[GitHub 限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit)
 - 稳定及预发布共享当前进程的截止时间。并发响应保留更长的等待窗口，且旧响应不能恢复被撤下的候选。受控并发预发布测试在第一页等待期间记录另一请求返回的限流，释放第一页后也不发第二页。页面及 Wails 沿用现有固定提示。
 - Go App 和更新模块竞态、Go 全量及 vet 通过。固定时间夹具覆盖数字、HTTP 日期、额度重置、过期与无效响应头。真实桌面成品复验留待集中批次。[BMad](../_bmad-output/plan-e13-update-check-retry-window.md)
+
+## E13 Apple Silicon 检查更新等待窗口原生复验（2026-11-28）
+
+- 从 `38afc8b76a0f5037fe3b7b95d19a5dbc9c4c1a10` 构建临时签名的隔离 Wails 应用，内嵌浏览器验收的前端。测试传输为已知 GitHub 路径提供受控状态及响应头。macOS 辅助功能实际操作设置页、频道选择和通知面板。
+- 稳定版收到 429 及 8 秒等待时间后，设置页再次检查和切换预发布后在通知面板检查都继续报告限流。稳定版上次成功时间保留，原候选下载入口撤下。到期后的预发布复查会请求两页。第二页收到 403 及 4 秒等待时间，再次提前复查保持限流。第二个窗口到期后复查，两页成功并显示候选。
+- 三次提前点击共触发零个传输请求，全程六个受控服务响应。应用正常退出，SQLite 完整性为 `ok`，预发布设置已保存。.73 两平台的 13 项 SHA-256 再次匹配。签名版线上升级和正式分发仍待验收。[BMad](../_bmad-output/plan-e13-update-check-retry-window.md)
