@@ -34,7 +34,7 @@
 | .51 双平台 CI | 修正设置页用例时序后，Windows 与 macOS 分别通过 393 项 Playwright、122 项 Vitest、Go 测试与桌面构建 | [修复后 CI](https://github.com/wuekevin/JindiDrama/actions/runs/45947965232) |
 | Windows 正式签名 | 托管打包要求签名 PFX。证书库脚本可使用 Windows 上的硬件密钥，已通过本地夹具 | 确认维护者实际可用的签名路径；正式成品的便携程序、安装器和卸载器通过原生验签及时间戳检查。[签名说明](../README.md#windows-证书库签名) |
 | macOS 正式签名与公证 | 本地成品为临时签名 | 为 `release-macos` 配置 Developer ID Application 和公证凭据；双架构归档通过票据验证与分发策略检查。[签名环境](../README.md#签名环境) |
-| 正式发布版在线更新 | Apple Silicon 通过本机发布夹具，从 .76 下载并启动实际 .77 归档，SQLite 数据保留 | 发布签名安装包后，用旧版验证 GitHub 版本发现、下载和签名版升级。主工作区 `build/bin/qa-release76-upgrade77/roundtrip.log` |
+| 正式发布版在线更新 | Apple Silicon 通过本机发布夹具，从 .77 下载并启动实际 .78 归档，SQLite 与 WebView 数据保留 | 发布签名安装包后，用旧版验证 GitHub 版本发现、下载和签名版升级。主工作区 `build/bin/qa-release77-upgrade78/final/roundtrip.log` |
 | 苹果 CMS 公网联调 | Go 直连已用合成授权片源验证目录及播放 | 使用可供项目联调的授权 HTTPS 端点和测试剧目，验证目录、搜索、详情、播放与授权限制。 |
 | 红果官方接口 | 等待第三方桌面接入授权、接口文档和测试环境 | 按[上游授权规定](UPSTREAM-AUTHORIZATION.md)验证目录、播放、登录、互动和同步。 |
 
@@ -1643,3 +1643,12 @@ GitHub 只读查询确认 Release、签名环境和仓库级 Actions secrets 均
 - 用专用临时内存卷从 `60f870ea57748740b18575c97348ccf520b51f0b` 打包原先受空间限制的 macOS 成品。`.78` macOS Universal ZIP 为 40.98 MiB，内含 arm64 和 x86_64，两者最低 macOS 13.0，使用独立 macOS 测试应用标识，临时签名结构校验通过。Windows x64 安装版和便携版分别为 22.59 MiB、32.48 MiB。Windows 可执行文件及 macOS 两个切片内嵌的 69 个前端文件与通过 Chromium 439 项和 WebKit 97 项回归的生产前端逐字节一致。
 - 原始 Mac ZIP 在 Apple Silicon 实际启动、正常退出。首次 SQLite 回滚因用户缓存所在磁盘写满中止，使用隔离 HOME 复验后通过，也验证了活动 WAL 的已提交数据和原数据库未被改动。项目目录的同一归档复验 `.67.2` 的 SQLite 资料副本，从第 80 集 12 秒恢复，原资料摘要一致，SQLite 完整性为 `ok`。
 - 交付文件保存在主工作区 `build/bin/qa-release-source-78/packages/`。Windows 7 项及 macOS 6 项 SHA-256 在复制前后由两种工具复算，结果一致。证据见 `build/bin/qa-release-source-78/macos-recovery-evidence/`。内存卷已离线，过期工作树登记已移除。托管三架构打包、Windows 与 Intel 原生运行、正式签名与公证、签名版在线升级和授权片源仍待验收。[BMad](../_bmad-output/plan-e13-local-candidate78-macos.md)
+
+## E13 Apple Silicon .77 至 .78 本地升级演练（2026-11-29）
+
+- 在 .77 原生测试构建中用本机 HTTP 夹具替换发布和附件查询，并使用 .78 的隔离应用标识。原始及测试 .77 的 69 个内嵌前端文件逐字节一致。旧版显示 .78 后，取消保存未请求附件，错误摘要被拒且目标目录无文件。
+- 正确摘要下载的 .78 Universal ZIP 为 42,974,918 字节，SHA-256 为 `ec987d813742567cc5fa1af84d829c7b6f8b9fc7cb9117d472992f8f726bfb2f`，保有 macOS 隔离标记。解包后校验应用签名结构，并以归档中原样的可执行文件和 Info.plist 在 Apple Silicon 启动。
+- 同一隔离资料的 SQLite 结构及 9 张表的全部行和字段保持一致，完整性为 `ok`。同一 WebView 缓存的演示会话、播放器和应用设置保持一致，包括音量 37%、播放速度 1.25×、缩放 130% 和自定义弹幕设置。新版界面显示旧演示会话、两条收藏、第 80 集观看历史和预发布频道。原始测试资料的数据库摘要保持一致。两个应用完成退出后的数据库快照均确认没有 WAL、SHM 或回滚日志。完成数据对照后另行进入第 80 集，播放器界面显示 1.25×，系统辅助功能读取音量为 37。
+- .77 和 .78 的 Windows 与 macOS 清单共 26 项复验通过。正式签名版的 GitHub 更新联调仍待验收。
+
+证据保存在主工作区 `build/bin/qa-release77-upgrade78/`。[BMad 记录](../_bmad-output/plan-e13-local-candidate78-upgrade.md)
