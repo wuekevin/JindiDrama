@@ -96,6 +96,59 @@ test('opens the second season directly and resumes its real video from a saved p
   await expect.poll(() => page.getByTestId('video').evaluate((el: HTMLVideoElement) => el.currentSrc)).toMatch(/\/demo-3\./)
 })
 
+async function demoLoadFailure(page: import('@playwright/test').Page, phase: 'source' | 'network' | 'metadata') {
+  await page.addInitScript((phase) => {
+    const nativeLoad = HTMLVideoElement.prototype.load
+    const loads: number[] = []
+    const metadata: number[] = []
+    let metadataListener: AbortController | undefined
+    let recovered = false
+    const state = { loads, metadata, recover() { recovered = true } }
+    Object.assign(window, { demoLoadFailure: state })
+
+    HTMLVideoElement.prototype.load = function () {
+      if (!this.matches('video[data-testid="video"]')) return nativeLoad.call(this)
+      metadataListener?.abort()
+      const attempt = loads.push(performance.now())
+      if (!recovered && phase === 'source') {
+        // Model the last candidate failing before the browser has loaded metadata.
+        queueMicrotask(() => this.querySelector('source:last-child')?.dispatchEvent(new Event('error')))
+        return
+      }
+
+      // A fresh URL lets WebKit actually load metadata on every attempt.
+      for (const source of this.querySelectorAll('source')) {
+        const url = new URL(source.src)
+        url.searchParams.set('demo-load-attempt', String(attempt))
+        source.src = url.href
+      }
+      if (!recovered && phase === 'metadata') {
+        metadataListener = new AbortController()
+        this.addEventListener('loadedmetadata', () => {
+          const loadedAttempt = Number(new URL(this.currentSrc).searchParams.get('demo-load-attempt'))
+          metadata.push(loadedAttempt)
+          queueMicrotask(() => this.dispatchEvent(new Event('error')))
+        }, { once: true, signal: metadataListener.signal })
+      }
+      nativeLoad.call(this)
+    }
+  }, phase)
+
+  function inspect() {
+    return page.evaluate(() => {
+      const { loads, metadata } = (window as unknown as { demoLoadFailure: { loads: number[]; metadata: number[] } }).demoLoadFailure
+      return { loads, metadata }
+    })
+  }
+  async function recover() {
+    await page.evaluate(() => (window as unknown as { demoLoadFailure: { recover(): void } }).demoLoadFailure.recover())
+    await page.getByTestId('retry').click()
+    await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'playing')
+    await expect.poll(() => t(page)).toBeGreaterThan(0.1)
+  }
+  return { inspect, recover }
+}
+
 test.describe('P1 真实演示媒体播放', () => {
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.removeItem('jindi.library.v1')) })
   test('loads real media, plays, time advances, duration is real', async ({ page }) => {
@@ -312,40 +365,31 @@ test.describe('P1 真实演示媒体播放', () => {
     const h = await page.evaluate(() => JSON.parse(localStorage.getItem('jindi.library.v1')!).history.find((x: any) => x.dramaId === 'd2')); expect(Math.abs(h.positionSec - saved)).toBeLessThan(0.5)
     await page.goto('/#/watch/d2/5?paused'); await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'paused', { timeout: 10000 }); expect(Math.abs((await t(page)) - saved)).toBeLessThan(1)
   })
-  test('failure: auto retry with backoff then error; manual retry recovers', async ({ page }) => {
-    let blocked = true; let hits = 0
-    await page.route('**/demo/demo-*', (r) => { hits++; return blocked ? r.abort() : r.continue() })
-    await page.goto('/#/watch/d1/5?paused'); await expect(page.getByTestId('player-error')).toBeVisible({ timeout: 15000 }); await expect(page.getByTestId('player-error')).toContainText('已自动重试'); expect(hits).toBeGreaterThanOrEqual(3)
-    blocked = false; await page.getByTestId('retry').click(); await expect(page.getByTestId('player')).toHaveAttribute('data-state', /playing|paused/, { timeout: 10000 })
+  test('source failure retries with backoff and manual retry recovers', async ({ page, browserName }) => {
+    let blocked = true
+    // Chromium intercepts native media requests through Playwright. WebKit uses the source event fixture.
+    if (browserName === 'chromium') await page.route('**/demo/demo-*', (route) => blocked ? route.abort() : route.continue())
+    const fixture = await demoLoadFailure(page, browserName === 'chromium' ? 'network' : 'source')
+    await page.goto('/#/watch/d1/5?paused')
+    await expect(page.getByTestId('player-error')).toContainText('已自动重试')
+    const { loads } = await fixture.inspect()
+    expect(loads).toHaveLength(3)
+    expect(loads[1] - loads[0]).toBeGreaterThanOrEqual(450)
+    expect(loads[2] - loads[1]).toBeGreaterThanOrEqual(950)
+    blocked = false
+    await fixture.recover()
+    expect((await fixture.inspect()).loads).toHaveLength(4)
   })
   test('repeated failures after demo metadata stop after two automatic retries', async ({ page }) => {
-    await page.addInitScript(() => {
-      const load = HTMLMediaElement.prototype.load
-      HTMLMediaElement.prototype.load = function () {
-        if (this.matches('video[data-testid="video"]')) {
-          const count = Number(sessionStorage.getItem('demo-retry-loads') ?? 0)
-          sessionStorage.setItem('demo-retry-loads', String(count + 1))
-          this.addEventListener('loadedmetadata', () => {
-            queueMicrotask(() => {
-              if (sessionStorage.getItem('demo-retry-recovered') !== '1') {
-                this.dispatchEvent(new Event('error'))
-              }
-            })
-          }, { once: true })
-        }
-        load.call(this)
-      }
-    })
+    const fixture = await demoLoadFailure(page, 'metadata')
     await page.goto('/#/watch/d1/5?paused')
-    await expect(page.getByTestId('player-error')).toContainText('已自动重试', { timeout: 6000 })
-    expect(await page.evaluate(() => sessionStorage.getItem('demo-retry-loads'))).toBe('3')
-    await page.evaluate(() => sessionStorage.setItem('demo-retry-recovered', '1'))
-    await page.getByTestId('retry').click()
-    await expect(page.getByTestId('player')).toHaveAttribute('data-state', /playing|paused/)
+    await expect(page.getByTestId('player-error')).toContainText('已自动重试', { timeout: 15000 })
+    const { loads, metadata } = await fixture.inspect()
+    expect(loads).toHaveLength(3)
+    expect(metadata).toEqual([1, 2, 3])
+    await fixture.recover()
     await expect(page.getByTestId('player-error')).toHaveCount(0)
-    expect(await page.evaluate(() => sessionStorage.getItem('demo-retry-loads'))).toBe('4')
-    await expect.poll(() => t(page)).toBeGreaterThan(0.1)
-    expect(await page.getByTestId('video').evaluate((video: HTMLVideoElement) => video.paused)).toBe(false)
+    expect((await fixture.inspect()).loads).toHaveLength(4)
   })
   test('settings: switching 播放源 to 模拟画面 removes <video>', async ({ page }) => {
     await page.goto('/#/settings'); await page.getByTestId('media-source').selectOption('sim'); await page.goto('/#/watch/d1/32?paused'); await expect(page.getByTestId('player')).toBeVisible(); await expect(page.locator('video')).toHaveCount(0)
