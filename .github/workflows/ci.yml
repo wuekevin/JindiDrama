@@ -13,12 +13,14 @@ jobs:
     env:
       GOFLAGS: -mod=readonly
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod }
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &setup_node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: node --test scripts/package-checksums.test.mjs scripts/assemble-release.test.mjs scripts/validate-release-credentials.test.mjs
       - shell: bash
@@ -31,7 +33,8 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test-sign-windows-release.ps1
-      - run: npm ci
+      - &install_frontend
+        run: npm ci
         working-directory: frontend
       - run: npm run typecheck && npm run test && npm run build
         working-directory: frontend
@@ -41,14 +44,6 @@ jobs:
         working-directory: frontend
         env:
           JINDI_E2E_PREBUILT: '1'
-      - name: verify WebKit frontend regressions (macos)
-        if: runner.os == 'macOS'
-        working-directory: frontend
-        env:
-          JINDI_E2E_PREBUILT: '1'
-        run: |
-          npx playwright install webkit
-          npm run test:e2e -- --browser=webkit
       - run: go vet ./... && go test ./...
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - run: wails build -s -m -nosyncgomod -skipbindings
@@ -64,3 +59,19 @@ jobs:
         with:
           name: build-${{ matrix.os }}
           path: build/bin
+
+  test-webkit:
+    runs-on: macos-latest
+    steps:
+      - *checkout
+      - *setup_node
+      - *install_frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npx playwright install webkit
+        working-directory: frontend
+      - name: verify WebKit frontend regressions
+        run: npm run test:e2e -- --browser=webkit
+        working-directory: frontend
+        env:
+          JINDI_E2E_PREBUILT: '1'

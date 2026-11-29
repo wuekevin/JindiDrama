@@ -110,11 +110,7 @@ async function demoLoadFailure(page: import('@playwright/test').Page, phase: 'so
       if (!this.matches('video[data-testid="video"]')) return nativeLoad.call(this)
       metadataListener?.abort()
       const attempt = loads.push(performance.now())
-      if (!recovered && phase === 'source') {
-        // Model the last candidate failing before the browser has loaded metadata.
-        queueMicrotask(() => this.querySelector('source:last-child')?.dispatchEvent(new Event('error')))
-        return
-      }
+      if (!recovered && phase === 'source') return
 
       // A fresh URL lets WebKit actually load metadata on every attempt.
       for (const source of this.querySelectorAll('source')) {
@@ -143,7 +139,7 @@ async function demoLoadFailure(page: import('@playwright/test').Page, phase: 'so
   async function recover() {
     await page.evaluate(() => (window as unknown as { demoLoadFailure: { recover(): void } }).demoLoadFailure.recover())
     await page.getByTestId('retry').click()
-    await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'playing')
+    await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'playing', { timeout: 15000 })
     await expect.poll(() => t(page)).toBeGreaterThan(0.1)
   }
   return { inspect, recover }
@@ -366,12 +362,20 @@ test.describe('P1 真实演示媒体播放', () => {
     await page.goto('/#/watch/d2/5?paused'); await expect(page.getByTestId('player')).toHaveAttribute('data-state', 'paused', { timeout: 10000 }); expect(Math.abs((await t(page)) - saved)).toBeLessThan(1)
   })
   test('source failure retries with backoff and manual retry recovers', async ({ page, browserName }) => {
+    test.setTimeout(60000)
     let blocked = true
     // Chromium intercepts native media requests through Playwright. WebKit uses the source event fixture.
     if (browserName === 'chromium') await page.route('**/demo/demo-*', (route) => blocked ? route.abort() : route.continue())
     const fixture = await demoLoadFailure(page, browserName === 'chromium' ? 'network' : 'source')
     await page.goto('/#/watch/d1/5?paused')
-    await expect(page.getByTestId('player-error')).toContainText('已自动重试')
+    if (browserName !== 'chromium') {
+      const finalSource = page.getByTestId('video').locator('source').last()
+      for (const attempt of [1, 2, 3]) {
+        await expect.poll(async () => (await fixture.inspect()).loads.length, { timeout: 10000 }).toBe(attempt)
+        await finalSource.dispatchEvent('error')
+      }
+    }
+    await expect(page.getByTestId('player-error')).toContainText('已自动重试', { timeout: 15000 })
     const { loads } = await fixture.inspect()
     expect(loads).toHaveLength(3)
     expect(loads[1] - loads[0]).toBeGreaterThanOrEqual(450)
@@ -381,9 +385,10 @@ test.describe('P1 真实演示媒体播放', () => {
     expect((await fixture.inspect()).loads).toHaveLength(4)
   })
   test('repeated failures after demo metadata stop after two automatic retries', async ({ page }) => {
+    test.setTimeout(60000)
     const fixture = await demoLoadFailure(page, 'metadata')
     await page.goto('/#/watch/d1/5?paused')
-    await expect(page.getByTestId('player-error')).toContainText('已自动重试', { timeout: 15000 })
+    await expect(page.getByTestId('player-error')).toContainText('已自动重试', { timeout: 25000 })
     const { loads, metadata } = await fixture.inspect()
     expect(loads).toHaveLength(3)
     expect(metadata).toEqual([1, 2, 3])

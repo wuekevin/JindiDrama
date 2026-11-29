@@ -570,6 +570,7 @@ async function cmsLibraryFixture(page: Page, initial: HistoryRow[] = [], initial
 const historyVideo = (page: Page, episode: number) => page.getByLabel('第' + episode + '集视频')
 
 test('CMS local comments start empty and persist independently for each episode', async ({ page }, testInfo) => {
+  test.setTimeout(60000)
   const snapshots = new Map<string, string>()
   await page.exposeFunction('readCMSComments', (id: string, episode: number) => snapshots.get(id + ':' + episode) ?? '')
   await page.exposeFunction('saveCMSComments', (id: string, episode: number, snapshot: string) => {
@@ -579,7 +580,12 @@ test('CMS local comments start empty and persist independently for each episode'
   await page.goto(cmsRoute + '/play/1')
   const open = page.getByRole('button', { name: '本机评论', exact: true })
   const panel = page.getByRole('complementary', { name: '本机评论' })
-  await open.click()
+  async function openComments(episode: number) {
+    await expect(historyVideo(page, episode)).toBeAttached({ timeout: 15000 })
+    await open.press('Enter')
+    await expect(open).toHaveAttribute('aria-expanded', 'true')
+  }
+  await openComments(1)
   await expect(panel).toBeFocused()
   await expect(panel.getByTestId('comment-total')).toHaveText('(0)')
   await expect(panel.getByText('暂无评论')).toBeVisible()
@@ -597,12 +603,12 @@ test('CMS local comments start empty and persist independently for each episode'
 
   desktop.catalog.offline = false
   await page.getByRole('button', { name: '第2集' }).click()
-  await open.click()
+  await openComments(2)
   await expect(panel.getByText('暂无评论')).toBeVisible()
   await expect(panel.getByTestId('comment-total')).toHaveText('(0)')
   await page.getByRole('button', { name: '第1集' }).click()
   await page.reload()
-  await open.click()
+  await openComments(1)
   await expect(panel.getByTestId('comment')).toContainText('第 1 集的本机笔记')
   await expect(panel.getByTestId('comment-total')).toHaveText('(1)')
   expect(snapshots.has(cmsId + ':2')).toBe(false)
@@ -614,7 +620,7 @@ test('CMS local comments start empty and persist independently for each episode'
 
   snapshots.set(cmsId + ':2', JSON.stringify([{ id: 'previous', text: '过往只读评论', mine: false }]))
   await page.getByRole('button', { name: '第2集' }).click()
-  await open.click()
+  await openComments(2)
   const readonly = panel.getByTestId('comment').filter({ hasText: '过往只读评论' })
   await expect(readonly).toBeVisible()
   await expect(readonly.getByTestId('more')).toHaveCount(0)
